@@ -6,7 +6,7 @@
 - 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
 - 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
 - 상태 머신: `queued → running → in_review | failed | cancelled`
-- 실측: pytest **102 passed** — 그중 **36건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 66건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
+- 실측: pytest **107 passed** — 그중 **37건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 70건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
 
 ## 1. 인수 기준 → 구현 → 테스트 매핑
 
@@ -129,7 +129,7 @@ sh scripts/test.sh
 | 계층 | 무엇을 검증 | 필요한 것 | 명령 |
 | --- | --- | --- | --- |
 | **offline** (37, `tests/offline/`) | **규칙 수준**: 멱등 판정·org 상한·재시도 상한·취소 우선(인메모리 어댑터), SIGALRM/스레드 타임아웃 메커니즘, 신원 서명·스코프 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
-| **integration** (66, `tests/integration/`) | **인프라 수준**: PG 부분 유니크 인덱스의 실제 동시성 차단, 실제 Redis+RQ(포크 워커)에서의 SIGALRM 타임아웃, 마이그레이션, HTTP API | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
+| **integration** (70, `tests/integration/`) | **인프라 수준**: PG 부분 유니크 인덱스의 실제 동시성 차단, 실제 Redis+RQ(포크 워커)에서의 SIGALRM 타임아웃, 마이그레이션, HTTP API | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
 | **frontend** (11, `frontend/tests/`) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
 
 인프라 없이 코어 **규칙**을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 인메모리 어댑터로 구동).
@@ -166,6 +166,15 @@ cd frontend && npx tsc --noEmit
 - 업로드 파일이 없는 단위라 SSRF·경로 조작 표면이 없고, 입력 크기는 `SAI_MAX_INPUT_BYTES`(기본 64KiB)로 제한합니다(413).
 - 모든 조회는 `org_id`로 스코프되며, 타 테넌트·타 사용자 접근은 404로 통일했습니다.
 - 로그·응답에 프롬프트 원문이나 모델 응답 전문을 남기지 않고, 작업 결과는 `message`에 4,000자까지만 저장합니다.
+
+### Redis에 무엇이 들어가는가 (큐 계층의 노출면)
+
+- 큐에는 **`task_id` 문자열만** 들어갑니다(테스트 `test_job_carries_only_the_task_id`가 RQ 잡 인자를 그대로 검사).
+  입력 payload·모델 출력·개인정보는 Redis에 **저장되지 않고** PostgreSQL의 `sai_task` 행에만 있고, 모든 조회는 `org_id`로 스코프됩니다.
+  따라서 Redis를 함께 쓰는 다른 소비자가 큐를 읽어도 작업 내용은 볼 수 없습니다.
+- 운영 가정은 문서화했습니다: 전용 Redis 인스턴스(또는 전용 DB 번호), `ACL SETUSER sai on >… ~sai:* +@read +@write +@list +@script`
+  형태의 최소 권한 사용자, 외부 노출 금지, 필요 시 `rediss://`(TLS). `REDIS_URL`에 자격증명을 넣는 방식이 그대로 지원됩니다.
+- RQ가 쓰는 키는 `sai:` 큐 이름 아래에만 생기며, 워커는 그 큐만 소비합니다.
 
 ## 10. 통합 지점 (다른 단위 의존)
 
@@ -205,8 +214,8 @@ app/
   offline_flow.py  인프라 없는 인메모리 흐름(데모·offline 테스트가 사용)
 migrations/     Alembic (0001_sai_task)
 frontend/       pollSaiTask.ts + Vitest
-tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (36)
-tests/integration/  API·워커(포크 RQ 포함)·인큐·동시성·RQ·마이그레이션·데이터안전 (66)
+tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (37)
+tests/integration/  API·워커(포크 RQ 포함)·인큐·동시성·RQ·마이그레이션·데이터안전·포크 워커·멱등 창 (70)
 docs/           reproduce.md, api.md, test-results.txt, http-smoke.txt
 scripts/        pg_start/pg_stop/redis_start/redis_stop/test/offline/smoke/versions/frontend_test
 ```

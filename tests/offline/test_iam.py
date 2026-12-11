@@ -140,24 +140,6 @@ def test_unsigned_stub_requires_the_explicit_opt_in(monkeypatch: pytest.MonkeyPa
     assert iam.from_headers("kim", str(ORG), "invite").user_id == "kim"
 
 
-def test_the_api_refuses_to_start_without_a_way_to_verify_principals(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from app.main import create_app
-
-    monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
-    monkeypatch.delenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", raising=False)
-    with pytest.raises(RuntimeError):
-        create_app()
-
-    monkeypatch.setenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", "true")
-    assert create_app() is not None
-
-    monkeypatch.delenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", raising=False)
-    monkeypatch.setenv("SAI_GATEWAY_HMAC_SECRET", SECRET)
-    assert create_app() is not None
-
-
 def test_org_header_is_validated_before_the_signature(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SAI_GATEWAY_HMAC_SECRET", SECRET)
     with pytest.raises(ApiError) as caught:

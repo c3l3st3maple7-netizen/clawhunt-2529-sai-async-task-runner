@@ -6,7 +6,7 @@
 - 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
 - 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
 - 상태 머신: `queued → running → in_review | failed | cancelled`
-- 실측: pytest **102 passed** — 그중 **37건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 65건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
+- 실측: pytest **102 passed** — 그중 **36건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 66건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
 
 ## 1. 인수 기준 → 구현 → 테스트 매핑
 
@@ -126,8 +126,8 @@ sh scripts/test.sh
 
 | 계층 | 무엇을 검증 | 필요한 것 | 명령 |
 | --- | --- | --- | --- |
-| **offline** (37, `tests/offline/`) | 대기열 규칙(멱등·동시성 상한·재시도 상한·취소 우선)·타임아웃 메커니즘·신원 서명 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
-| **integration** (65, `tests/integration/`) | 실제 PostgreSQL 16 스키마/마이그레이션, 실제 Redis+RQ(포크 워커 포함), HTTP API, 동시성 락 | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
+| **offline** (36, `tests/offline/`) | 대기열 규칙(멱등·동시성 상한·재시도 상한·취소 우선)·타임아웃 메커니즘·신원 서명 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
+| **integration** (66, `tests/integration/`) | 실제 PostgreSQL 16 스키마/마이그레이션, 실제 Redis+RQ(포크 워커 포함), HTTP API, 동시성 락 | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
 | **frontend** (11, `frontend/tests/`) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
 
 인프라 없이 코어 로직을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 사용):
@@ -200,8 +200,8 @@ app/
   offline_flow.py  인프라 없는 인메모리 흐름(데모·offline 테스트가 사용)
 migrations/     Alembic (0001_sai_task)
 frontend/       pollSaiTask.ts + Vitest
-tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (37)
-tests/integration/  API·워커(포크 RQ 포함)·인큐·동시성·RQ·마이그레이션·데이터안전 (65)
+tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (36)
+tests/integration/  API·워커(포크 RQ 포함)·인큐·동시성·RQ·마이그레이션·데이터안전 (66)
 docs/           reproduce.md, api.md, test-results.txt, http-smoke.txt
 scripts/        pg_start/pg_stop/redis_start/redis_stop/test/offline/smoke/versions/frontend_test
 ```

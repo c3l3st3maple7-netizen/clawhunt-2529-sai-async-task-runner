@@ -1,5 +1,5 @@
 == offline layer: pytest -m offline (no PostgreSQL, no Redis, no network)
-.....................................                                    [100%]
+....................................                                     [100%]
 
 == offline layer: deterministic demonstration (scripts/offline_demo.py)
 PASS  AC1 same input x3 -> one task_id      ids=1

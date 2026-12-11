@@ -212,6 +212,24 @@ def test_signed_principal_is_enforced_when_the_secret_is_configured(
     assert client.post("/api/sai/tasks", json=BODY, headers=signed).status_code == 202
 
 
+def test_the_api_refuses_to_start_without_a_way_to_verify_principals(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.main import create_app
+
+    monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
+    monkeypatch.delenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", raising=False)
+    with pytest.raises(RuntimeError):
+        create_app()
+
+    monkeypatch.setenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", "true")
+    assert create_app() is not None
+
+    monkeypatch.delenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", raising=False)
+    monkeypatch.setenv("SAI_GATEWAY_HMAC_SECRET", "api-test-shared-secret")
+    assert create_app() is not None
+
+
 def test_healthz(client: TestClient) -> None:
     response = client.get("/healthz")
     assert response.status_code == 200

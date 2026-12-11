@@ -5,8 +5,8 @@
 
 - 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
 - 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
-- 상태 머신: `queued → running → in_review | failed | cancelled`
-- 실측: pytest **107 passed** — 그중 **37건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 70건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
+- 상태 머신: `queued → running → in_review → completed | failed(REVIEW_REJECTED)` (검토 결정 API 제공), 언제든 `cancelled`
+- 실측: pytest **111 passed** — 그중 **37건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 74건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
 
 ## 1. 인수 기준 → 구현 → 테스트 매핑
 
@@ -74,6 +74,7 @@ POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
 | GET | `/api/sai/tasks/{id}` | `status, progress, error_code, output_version, review_level, attempts, created_at, finished_at` | 200 · 404 |
 | POST | `/api/sai/tasks/{id}/retry` | 실패·취소 작업 재인큐(최대 3회), 인큐한 본인만 (스펙 문면대로 POST) | 200 · 404 · 409 |
 | POST | `/api/sai/tasks/{id}/cancel` | `queued`/`running`만 취소, 인큐한 본인만 (스펙 문면대로 POST) | 200 · 404 · 409 |
+| POST | `/api/sai/tasks/{id}/review` | `in_review`를 `completed`(승인) 또는 `failed`+`REVIEW_REJECTED`(반려)로 닫음. 검토 내용 판정은 다른 단위지만, **in_review가 멱등 창에 있으므로 창을 닫는 전이는 이 단위가 제공** | 200 · 404 · 409 · 422 |
 | GET | `/api/sai/tasks` | 작업 목록(본인/권한 범위, `limit`·`offset`) | 200 |
 | GET | `/healthz` | liveness + DB `SELECT 1` | 200 |
 
@@ -129,7 +130,7 @@ sh scripts/test.sh
 | 계층 | 무엇을 검증 | 필요한 것 | 명령 |
 | --- | --- | --- | --- |
 | **offline** (37, `tests/offline/`) | **규칙 수준**: 멱등 판정·org 상한·재시도 상한·취소 우선(인메모리 어댑터), SIGALRM/스레드 타임아웃 메커니즘, 신원 서명·스코프 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
-| **integration** (70, `tests/integration/`) | **인프라 수준**: PG 부분 유니크 인덱스의 실제 동시성 차단, 실제 Redis+RQ(포크 워커)에서의 SIGALRM 타임아웃, 마이그레이션, HTTP API | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
+| **integration** (74, `tests/integration/`) | **인프라 수준**: PG 부분 유니크 인덱스의 실제 동시성 차단, 실제 Redis+RQ(포크 워커)에서의 SIGALRM 타임아웃, 마이그레이션, HTTP API | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
 | **frontend** (11, `frontend/tests/`) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
 
 인프라 없이 코어 **규칙**을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 인메모리 어댑터로 구동).
@@ -187,8 +188,9 @@ cd frontend && npx tsc --noEmit
 
 ## 11. 범위 밖 / 알려진 한계
 
-- 검수(`in_review` 이후 승인·반려)와 알림은 다른 단위입니다. 이 서비스는 `in_review`에서 멈추고, `completed` 상태는
-  이후 단계가 쓸 수 있도록 스키마에만 열어 두었습니다.
+- 검수 **내용** 판정 UI·알림은 다른 단위입니다. 다만 `in_review`가 스펙상 멱등 창에 속하므로, 창이 영원히 닫히지 않으면 같은 입력을
+  다시 낼 수 없습니다. 그래서 창을 닫는 상태 전이(`POST /api/sai/tasks/{id}/review`: 승인→`completed`, 반려→`failed`+`REVIEW_REJECTED`
+  후 재시도 가능)만 이 단위에서 제공합니다.
 - 워커가 task_type을 찾지 못하면(레지스트리에서 제거된 유형) 작업을 `failed`/`UNKNOWN_TASK_TYPE`으로 닫습니다.
 - enqueue 커밋과 Redis push 사이에 Redis가 죽으면 행은 `queued`로 남고 push만 유실됩니다(운영에서는 주기적 재푸시 스윕이 필요, 본 단위 범위 밖).
 - 워커는 RQ 기본 동작(잡마다 fork)을 그대로 씁니다. 다중 호스트로 늘리면 org 상한은 advisory lock 덕에 유지되지만,
@@ -215,7 +217,7 @@ app/
 migrations/     Alembic (0001_sai_task)
 frontend/       pollSaiTask.ts + Vitest
 tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (37)
-tests/integration/  API·워커(포크 RQ 포함)·인큐·동시성·RQ·마이그레이션·데이터안전·포크 워커·멱등 창 (70)
+tests/integration/  API·워커(포크 RQ 포함)·인큐·동시성·RQ·마이그레이션·데이터안전·포크 워커·멱등 창·검토 결정 (74)
 docs/           reproduce.md, api.md, test-results.txt, http-smoke.txt
 scripts/        pg_start/pg_stop/redis_start/redis_stop/test/offline/smoke/versions/frontend_test
 ```

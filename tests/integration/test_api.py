@@ -238,6 +238,56 @@ def test_the_api_refuses_to_start_without_a_way_to_verify_principals(
     assert create_app().state.auth_mode == "signed"
 
 
+def test_review_closes_an_in_review_task_and_frees_the_input(client: TestClient, session: Session) -> None:
+    from app.models import SaiTask
+
+    task_id = create(client)["task_id"]
+    row = session.get(SaiTask, uuid.UUID(task_id))
+    assert row is not None
+    row.status = "in_review"
+    row.progress = 100
+    row.output_version = 1
+    session.commit()
+
+    # approved -> completed, and the same input may be submitted again
+    approved = client.post(f"/api/sai/tasks/{task_id}/review", json={"decision": "approve"}, headers=KIM)
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "completed"
+    assert create(client)["created"] is True
+
+
+def test_review_rejection_marks_it_failed_and_retryable(client: TestClient, session: Session) -> None:
+    from app.models import SaiTask
+
+    task_id = create(client)["task_id"]
+    row = session.get(SaiTask, uuid.UUID(task_id))
+    assert row is not None
+    row.status = "in_review"
+    row.attempts = 1
+    session.commit()
+
+    rejected = client.post(
+        f"/api/sai/tasks/{task_id}/review", json={"decision": "reject", "note": "虚构：需要补充联系人"}, headers=KIM
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "failed"
+    assert rejected.json()["error_code"] == "REVIEW_REJECTED"
+    assert client.post(f"/api/sai/tasks/{task_id}/retry", headers=KIM).status_code == 200
+
+
+def test_review_requires_the_in_review_status(client: TestClient) -> None:
+    task_id = create(client)["task_id"]
+    response = client.post(f"/api/sai/tasks/{task_id}/review", json={"decision": "approve"}, headers=KIM)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "NOT_IN_REVIEW"
+
+
+def test_review_decision_is_validated(client: TestClient) -> None:
+    task_id = create(client)["task_id"]
+    response = client.post(f"/api/sai/tasks/{task_id}/review", json={"decision": "maybe"}, headers=KIM)
+    assert response.status_code == 422
+
+
 def test_healthz_reports_the_environment_and_auth_mode(client: TestClient) -> None:
     response = client.get("/healthz")
     assert response.status_code == 200

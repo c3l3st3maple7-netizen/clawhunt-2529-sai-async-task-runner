@@ -61,6 +61,15 @@
 - 조회는 GET, retry·cancel은 요구사항 문면대로 POST입니다.
 - 이미 실행 중이던 핸들러가 늦게 끝나도 상태를 되돌리지 않습니다.
 
+## POST /api/sai/tasks/{id}/review
+
+`{"decision": "approve" | "reject", "note": "..."}` — `in_review` 작업을 닫는 전이입니다.
+
+- `approve` → `completed`, `reject` → `failed` + `error_code=REVIEW_REJECTED`(재시도 가능)
+- `in_review`가 아니면 409 `NOT_IN_REVIEW`, decision 값이 다르면 422
+- 인큐한 본인만 호출할 수 있습니다(그 외 404).
+- 검수 **내용**을 판정하는 화면·규칙은 다른 단위이며, 이 엔드포인트는 "창을 닫는" 상태 전이만 담당합니다.
+
 ## GET /api/sai/tasks?limit=20&offset=0
 
 본인이 만들었거나 `X-Subject-Scopes`로 열람 가능한 작업만, 최신순. `limit` 1–100.

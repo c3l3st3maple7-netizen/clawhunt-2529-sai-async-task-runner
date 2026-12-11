@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -35,6 +35,11 @@ class EnqueueIn(BaseModel):
     subject: str = Field(min_length=1, max_length=120)
     input: dict[str, Any] = Field(default_factory=dict)
     site_id: uuid.UUID | None = None
+
+
+class ReviewIn(BaseModel):
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=500)
 
 
 class EnqueueOut(BaseModel):
@@ -158,6 +163,17 @@ def create_app(queue: TaskQueue | None = None) -> FastAPI:
         task = service.get_owned(session, who, task_id)
         service.retry(session, task, actor=who.user_id)
         task_queue().push(str(task.id))
+        return service.task_view(task)
+
+    @app.post("/api/sai/tasks/{task_id}/review")
+    def review_task(
+        task_id: uuid.UUID,
+        body: ReviewIn,
+        who: Principal = Depends(principal),
+        session: Session = Depends(get_session),
+    ) -> dict[str, object]:
+        task = service.get_owned(session, who, task_id)
+        service.review(session, task, decision=body.decision, actor=who.user_id, note=body.note)
         return service.task_view(task)
 
     @app.post("/api/sai/tasks/{task_id}/cancel")

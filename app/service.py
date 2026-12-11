@@ -176,6 +176,32 @@ def cancel(session: Session, task: SaiTask, actor: str) -> SaiTask:
     return task
 
 
+def review(session: Session, task: SaiTask, *, decision: str, actor: str, note: str | None = None) -> SaiTask:
+    """Close an ``in_review`` task.
+
+    The requirement puts ``in_review`` inside the idempotency window on purpose —
+    a draft waiting for a human must not be produced twice.  The window therefore
+    has to end with a review decision, otherwise the same input could never be
+    submitted again; this is that transition.  Reviewing content is another
+    ticket's job; only the state change lives here.
+    """
+    if task.status != "in_review":
+        raise ApiError(409, "NOT_IN_REVIEW", "only tasks in review can be decided")
+    previous = task.status
+    if decision == "approve":
+        task.status = "completed"
+    elif decision == "reject":
+        task.status = "failed"
+        task.error_code = "REVIEW_REJECTED"
+    else:  # pragma: no cover - validated by the API schema
+        raise ApiError(422, "INVALID_DECISION", "decision must be approve or reject")
+    task.finished_at = utcnow()
+    task.updated_at = utcnow()
+    record_event(session, task, previous, task.status, actor=actor, detail=note or decision)
+    session.commit()
+    return task
+
+
 def get_visible(session: Session, principal: Principal, task_id: uuid.UUID) -> SaiTask:
     """404 covers both "does not exist" and "not yours" so ids cannot be probed."""
     task = session.get(SaiTask, task_id)

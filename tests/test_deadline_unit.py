@@ -14,6 +14,8 @@ import pytest
 from app.deadline import call_with_deadline
 from app.errors import TaskTimeout
 
+pytestmark = pytest.mark.offline
+
 
 def test_signal_mode_interrupts_a_blocking_call() -> None:
     started = time.monotonic()

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import uuid
 from collections.abc import Mapping
@@ -11,21 +10,21 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import config
+from app import config, rules
 from app.errors import ApiError
 from app.handlers import HANDLERS
 from app.iam import Principal
-from app.models import ACTIVE_STATUSES, SaiTask, SaiTaskEvent, utcnow
+from app.models import SaiTask, SaiTaskEvent, utcnow
 
-MAX_ATTEMPTS = 3
-RETRYABLE_STATUSES = ("failed", "cancelled")
-CANCELLABLE_STATUSES = ("queued", "running")
+ACTIVE_STATUSES = rules.ACTIVE_STATUSES
+MAX_ATTEMPTS = rules.MAX_ATTEMPTS
+RETRYABLE_STATUSES = rules.RETRYABLE_STATUSES
+CANCELLABLE_STATUSES = rules.CANCELLABLE_STATUSES
 
 
 def input_hash(task_type: str, payload: Mapping[str, object]) -> str:
-    """Stable digest of (task_type, input); key order and whitespace do not matter."""
-    canonical = json.dumps({"task_type": task_type, "payload": payload}, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    """Kept as a module alias so callers do not need to know about app.rules."""
+    return rules.input_hash(task_type, payload)
 
 
 def record_event(
@@ -139,10 +138,10 @@ def submit(
 
 
 def retry(session: Session, task: SaiTask, actor: str) -> SaiTask:
-    if task.status not in RETRYABLE_STATUSES:
-        raise ApiError(409, "NOT_RETRYABLE", "only failed or cancelled tasks can be retried")
-    if task.attempts >= MAX_ATTEMPTS:
-        raise ApiError(409, "ATTEMPTS_EXHAUSTED", f"attempts are capped at {MAX_ATTEMPTS}")
+    allowed, code = rules.retry_decision(task.status, task.attempts)
+    if not allowed:
+        message = "only failed or cancelled tasks can be retried" if code == "NOT_RETRYABLE" else f"attempts are capped at {MAX_ATTEMPTS}"
+        raise ApiError(409, code or "NOT_RETRYABLE", message)
     previous = task.status
     task.status = "queued"
     task.error_code = None
@@ -165,8 +164,9 @@ def retry(session: Session, task: SaiTask, actor: str) -> SaiTask:
 
 
 def cancel(session: Session, task: SaiTask, actor: str) -> SaiTask:
-    if task.status not in CANCELLABLE_STATUSES:
-        raise ApiError(409, "NOT_CANCELLABLE", "only queued or running tasks can be cancelled")
+    allowed, code = rules.cancel_decision(task.status)
+    if not allowed:
+        raise ApiError(409, code or "NOT_CANCELLABLE", "only queued or running tasks can be cancelled")
     previous = task.status
     task.status = "cancelled"
     task.finished_at = utcnow()

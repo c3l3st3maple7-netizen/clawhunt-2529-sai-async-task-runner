@@ -25,3 +25,7 @@ exclude = ["migrations/versions"]
 testpaths = ["tests"]
 addopts = "-q -p no:warnings"
 filterwarnings = []
+markers = [
+    "offline: runs with no PostgreSQL, Redis or network (rules, deadline, identity)",
+    "integration: needs a real PostgreSQL 16 and a real Redis",
+]

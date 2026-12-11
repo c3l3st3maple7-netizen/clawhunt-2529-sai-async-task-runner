@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import Engine, func, select, text, update
 from sqlalchemy.orm import Session
 
-from app import config, service
+from app import config, rules, service
 from app.db import get_engine
 from app.deadline import call_with_deadline
 from app.errors import HandlerError, TaskTimeout
@@ -77,7 +77,7 @@ def _claim(session: Session, task_id: uuid.UUID, queue: TaskQueue) -> Claimed | 
             SaiTask.deleted_at.is_(None),
         )
     )
-    if running is not None and running >= config.max_concurrency_per_org():
+    if rules.claim_decision(running or 0, config.max_concurrency_per_org()) == "defer":
         session.rollback()
         queue.push_later(str(task_id), config.requeue_delay_seconds())
         return {"result": "deferred", "running": running}
@@ -103,7 +103,7 @@ def _claim(session: Session, task_id: uuid.UUID, queue: TaskQueue) -> Claimed | 
 
 def _progress_sink(engine: Engine, task_id: uuid.UUID) -> Callable[[int], None]:
     def sink(percent: int) -> None:
-        value = max(0, min(100, int(percent)))
+        value = rules.progress_value(percent)
         with Session(engine) as session:
             session.execute(
                 update(SaiTask)
@@ -133,18 +133,18 @@ def _finalize(
         if task is None:  # pragma: no cover - deleted mid-run
             session.rollback()
             return "missing"
-        if task.status != "running":
+        resolved = rules.finalize_decision(task.status, status)
+        if resolved != status:
             # cancelled (or otherwise closed) while the handler was running:
             # the user's decision wins over the late job result.
-            closed = task.status
             session.rollback()
-            return closed
+            return resolved
         task.status = status
         task.error_code = error_code
         if progress is not None:
             task.progress = progress
         if bump_output_version:
-            task.output_version = (task.output_version or 0) + 1
+            task.output_version = rules.clamp_output_version(task.output_version)
         if message is not None:
             task.message = message[:MAX_OUTPUT_CHARS]
         task.finished_at = utcnow()

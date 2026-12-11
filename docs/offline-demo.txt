@@ -1,0 +1,22 @@
+== offline layer: pytest -m offline (no PostgreSQL, no Redis, no network)
+..................................                                       [100%]
+
+== offline layer: deterministic demonstration (scripts/offline_demo.py)
+PASS  AC1 same input x3 -> one task_id      ids=1
+PASS  AC1 only the first enqueue creates    
+PASS  AC1 queue holds one job               
+PASS  AC1 other org gets its own task       
+PASS  AC2 slow FakeLLM -> TIMEOUT           
+PASS  AC2 error_code=TIMEOUT                TIMEOUT
+PASS  retry of a failed task requeues       
+PASS  task reaches in_review                
+PASS  output_version starts at 1            1
+PASS  retry stops at 3 attempts             
+PASS  cap 2 -> third task deferred          deferred
+PASS  deferred task stays queued            
+PASS  a freed slot lets it run              
+PASS  cancel during a run wins              
+PASS  cancel of a finished task is refused  
+
+15/15 checks passed (offline, no PostgreSQL/Redis)
+elapsed 0.05s

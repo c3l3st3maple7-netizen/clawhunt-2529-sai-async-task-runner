@@ -14,6 +14,8 @@ from app import iam
 from app.errors import ApiError
 from tests.conftest import ORG
 
+pytestmark = pytest.mark.offline
+
 SECRET = "test-only-shared-secret"
 HEADERS = {
     "user": "kim",

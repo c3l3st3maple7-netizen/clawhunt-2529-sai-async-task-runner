@@ -16,7 +16,7 @@ No new upgrade operations detected.
 All checks passed!
 
 == mypy
-Success: no issues found in 26 source files
+Success: no issues found in 30 source files
 
 == pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
 ============================= test session starts ==============================
@@ -26,19 +26,20 @@ configfile: pyproject.toml
 testpaths: tests
 plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 85 items
+collected 96 items
 
-tests/test_api.py .................                                      [ 20%]
-tests/test_concurrency.py ......                                         [ 27%]
-tests/test_deadline_unit.py .......                                      [ 35%]
-tests/test_enqueue.py ...........                                        [ 48%]
-tests/test_iam.py ................                                       [ 67%]
-tests/test_migrations.py ....                                            [ 71%]
-tests/test_privacy.py ......                                             [ 78%]
-tests/test_queue_redis.py .....                                          [ 84%]
+tests/test_api.py .................                                      [ 17%]
+tests/test_concurrency.py ......                                         [ 23%]
+tests/test_deadline_unit.py .......                                      [ 31%]
+tests/test_enqueue.py ...........                                        [ 42%]
+tests/test_iam.py ................                                       [ 59%]
+tests/test_migrations.py ....                                            [ 63%]
+tests/test_offline_flow.py ...........                                   [ 75%]
+tests/test_privacy.py ......                                             [ 81%]
+tests/test_queue_redis.py .....                                          [ 86%]
 tests/test_worker.py .............                                       [100%]
 
-============================= 85 passed in 47.83s ==============================
+============================= 96 passed in 54.17s ==============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -61,6 +62,6 @@ tsc: no type errors
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  11:52:08
-   Duration  622ms (transform 91ms, setup 0ms, collect 100ms, tests 11ms, environment 0ms, prepare 169ms)
+   Start at  12:02:04
+   Duration  759ms (transform 76ms, setup 0ms, collect 98ms, tests 11ms, environment 0ms, prepare 236ms)
 

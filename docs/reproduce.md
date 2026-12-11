@@ -1,6 +1,14 @@
 # 재현 절차 (평가자가 직접 확인하는 순서)
 
-세 계층으로 나눠 두었습니다. 아래로 갈수록 무겁지만, 위 계층만으로도 인수 기준의 핵심 동작을 확인할 수 있습니다.
+네 계층입니다. **먼저 1번(offline)** 만으로 인수 기준의 핵심 규칙과 타임아웃이 검증됩니다 — PostgreSQL도 Redis도
+네트워크도 필요 없습니다. 그다음이 실 인프라, 마지막이 실 HTTP입니다.
+
+| 계층 | 명령 | 필요한 것 | 검증 대상 |
+| --- | --- | --- | --- |
+| 1. offline | `sh scripts/offline.sh` | Python 3.11+ | 멱등 인큐·상한·재시도 상한·취소 우선·타임아웃·신원 서명 |
+| 2. 모델 스텁 | `SAI_TASK_DEADLINE_SECONDS=0.05 pytest tests/test_worker.py` | PostgreSQL | 실제 DB에서의 타임아웃 종결 |
+| 3. 실 인프라 | `sh scripts/test.sh` | PostgreSQL 16 + Redis | 마이그레이션·RQ 워커·동시성 락·HTTP API |
+| 4. 실 HTTP | `sh scripts/smoke.sh` | uvicorn | 인큐→워커→조회→404/409 왕복 |
 
 ## 0. 준비
 
@@ -9,13 +17,27 @@ pip install -r requirements-dev.txt        # 런타임 + pytest/ruff/mypy, 버�
 cd frontend && npm ci && cd ..             # Vitest
 ```
 
-## 1. 오프라인 계층 — DB·네트워크 없이
+## 1. 오프라인 계층 — DB·네트워크 없이 (먼저 이것만으로도 핵심 규칙 확인)
+
+```sh
+sh scripts/offline.sh
+```
+
+두 부분입니다.
+
+1. `python -m pytest -m offline -q` — 34건. `app/rules.py`의 순수 결정 함수(입력 해시·활성 창·org 상한·재시도 상한·
+   취소 우선), `app/deadline.py`의 SIGALRM/스레드 타임아웃, `app/iam.py`의 서명·스코프 검증,
+   그리고 `app/offline_flow.py`(인메모리 흐름)가 같은 결정 함수로 인큐→실행→타임아웃→재시도→상한을 재현합니다.
+2. `python scripts/offline_demo.py` — 같은 흐름을 사람이 읽는 표로 출력합니다(실행 0.05초, 15/15 PASS).
+
+`app/offline_flow.py`는 규칙을 복제하지 않고 `app/rules.py`를 그대로 호출합니다. PostgreSQL 어댑터(service/worker)도
+같은 함수를 쓰므로, offline에서 통과한 규칙이 운영 경로와 동일합니다.
+
+프론트엔드(같은 계층, Node 필요):
 
 ```sh
 cd frontend && npx vitest run && npx tsc --noEmit
 ```
-
-`pollSaiTask`의 90회 상한·2초 간격·타임아웃 문구·실패/취소/중단/일시오류 처리를 실제 타이머 없이 검증합니다.
 
 ## 1.5. 타임아웃 메커니즘만 오프라인으로
 
@@ -53,7 +75,7 @@ python -m pytest tests/test_worker.py -q
 
 `failed` + `error_code=TIMEOUT`, `attempts=1`, `finished_at` 기록까지 단정합니다.
 
-## 3. 실 인프라 계층 — 실제 PostgreSQL 16 + 실제 Redis
+## 3. 실 인프라 계층 — 실제 PostgreSQL 16 + 실제 Redis (integration 62건)
 
 ```sh
 sh scripts/test.sh

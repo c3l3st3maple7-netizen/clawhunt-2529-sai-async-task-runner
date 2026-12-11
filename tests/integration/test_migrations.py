@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import create_engine, insert, inspect, text
 from sqlalchemy.engine import make_url
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SCRATCH_DB = "sai_migration_check"
 
 

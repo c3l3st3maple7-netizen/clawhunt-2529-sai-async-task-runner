@@ -2,6 +2,11 @@
 
 Nothing is mocked at the infrastructure level.  ``scripts/test.sh`` starts both
 locally; CI points DATABASE_URL / REDIS_URL at the service containers.
+
+This module deliberately imports only the standard library at import time, so the
+offline suite (``pytest -m offline``) runs with nothing but pytest installed.
+Everything that needs SQLAlchemy, Alembic or the application package imports it
+inside the fixture that uses it.
 """
 
 from __future__ import annotations
@@ -10,10 +15,13 @@ import os
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from sqlalchemy import Engine
+    from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,6 +29,15 @@ ROOT = Path(__file__).resolve().parents[1]
 # environment (CI service containers) or from the file scripts/pg_start.sh
 # writes with a freshly generated password.
 DSN_FILES = {"DATABASE_URL": ".pgdata/dsn", "REDIS_URL": ".redis-data/dsn"}
+
+ORG = uuid.UUID(int=1)
+OTHER_ORG = uuid.UUID(int=2)
+SITE = uuid.UUID(int=3)
+
+PAYLOAD: dict[str, object] = {
+    "company": "虚构会员企业甲",
+    "instruction": "写一封招商邀请函",
+}
 
 
 def require_dsn(name: str) -> str:
@@ -38,23 +55,7 @@ def require_dsn(name: str) -> str:
     )
 
 
-os.environ.setdefault("SAI_FAKE_LLM_DELAY_SECONDS", "0")
-
-from app.db import reset_engine  # noqa: E402
-from app.queueing import InMemoryQueue  # noqa: E402
-
-ORG = uuid.UUID(int=1)
-OTHER_ORG = uuid.UUID(int=2)
-SITE = uuid.UUID(int=3)
-
-PAYLOAD: dict[str, object] = {
-    "company": "虚构会员企业甲",
-    "instruction": "写一封招商邀请函",
-}
-
-
 def alembic_config():
-    # Imported lazily so the offline suite needs nothing but pytest.
     from alembic.config import Config
 
     cfg = Config(str(ROOT / "alembic.ini"))
@@ -64,6 +65,9 @@ def alembic_config():
 
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
+    from alembic import command
+    from sqlalchemy import create_engine, text
+
     require_dsn("DATABASE_URL")
     # Start from an empty schema so the migration itself is exercised.
     bootstrap = create_engine(os.environ["DATABASE_URL"])
@@ -71,8 +75,6 @@ def engine() -> Iterator[Engine]:
         conn.execute(text("DROP SCHEMA public CASCADE"))
         conn.execute(text("CREATE SCHEMA public"))
     bootstrap.dispose()
-
-    from alembic import command
 
     command.upgrade(alembic_config(), "head")
 
@@ -83,15 +85,22 @@ def engine() -> Iterator[Engine]:
 
 @pytest.fixture()
 def session(engine: Engine) -> Iterator[Session]:
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session as OrmSession
+
+    from app.db import reset_engine
+
     with engine.begin() as conn:
         conn.execute(text("TRUNCATE sai_task, sai_task_event CASCADE"))
     reset_engine()
-    with Session(engine) as sess:
+    with OrmSession(engine) as sess:
         yield sess
 
 
 @pytest.fixture()
-def queue() -> InMemoryQueue:
+def queue():
+    from app.queueing import InMemoryQueue
+
     return InMemoryQueue()
 
 
@@ -125,6 +134,3 @@ def settings_snapshot() -> Iterator[None]:
             os.environ.pop(key, None)
         else:
             os.environ[key] = value
-
-
-

@@ -12,10 +12,10 @@
 
 | # | 인수 기준 | 구현 | 테스트 |
 | --- | --- | --- | --- |
-| 1 | 같은 입력을 3회 연속 인큐해도 `task_id` 1개 | `input_hash(task_type, input)`(정규화 JSON → SHA-256) + `(org_id, input_hash)` **부분 유니크 인덱스**(`deleted_at IS NULL AND status IN ('queued','running','in_review')`) + savepoint `IntegrityError` 복구 | `tests/test_enqueue.py::test_three_identical_enqueues_return_the_same_task_id`, `::test_input_key_order_and_spacing_do_not_create_a_second_task`, `tests/test_concurrency.py::test_parallel_identical_enqueues_create_exactly_one_row`(6스레드 동시 인큐), `tests/test_api.py::test_create_is_idempotent_three_times` |
-| 2 | FakeLLM 타임아웃 시 `failed` + `error_code=TIMEOUT` | `SAI_TASK_DEADLINE_SECONDS`(기본 180) + `app/deadline.py`(메인스레드 SIGALRM / 스레드 `Future.result(timeout)`) → `_finalize(status="failed", error_code="TIMEOUT")` | `tests/test_worker.py::test_timeout_marks_task_failed_with_timeout_code`, `::test_deadline_comes_from_environment_config`, `::test_timeout_works_in_thread_mode` |
+| 1 | 같은 입력을 3회 연속 인큐해도 `task_id` 1개 | `input_hash(task_type, input)`(정규화 JSON → SHA-256) + `(org_id, input_hash)` **부분 유니크 인덱스**(`deleted_at IS NULL AND status IN ('queued','running','in_review')`) + savepoint `IntegrityError` 복구 | `tests/integration/test_enqueue.py::test_three_identical_enqueues_return_the_same_task_id`, `::test_input_key_order_and_spacing_do_not_create_a_second_task`, `tests/integration/test_concurrency.py::test_parallel_identical_enqueues_create_exactly_one_row`(6스레드 동시 인큐), `tests/integration/test_api.py::test_create_is_idempotent_three_times` |
+| 2 | FakeLLM 타임아웃 시 `failed` + `error_code=TIMEOUT` | `SAI_TASK_DEADLINE_SECONDS`(기본 180) + `app/deadline.py`(메인스레드 SIGALRM / 스레드 `Future.result(timeout)`) → `_finalize(status="failed", error_code="TIMEOUT")` | `tests/integration/test_worker.py::test_timeout_marks_task_failed_with_timeout_code`, `::test_deadline_comes_from_environment_config`, `::test_timeout_works_in_thread_mode` |
 | 3 | `pollSaiTask` 90회 후 폴링 중단·타임아웃 결과 | `frontend/src/pollSaiTask.ts`(2초 간격, 최대 90, `仍在处理，可稍后在任务列表查看`) | `frontend/tests/pollSaiTask.test.ts` 11건(90회·89회 sleep, 실제 2초 간격, 실패·취소·중단·일시오류) |
-| 4 | 권한 없는 사용자가 타인 작업 조회 시 404 | `app/iam.py`(S2-IAM 스텁) + `service.get_visible`: 타 org·타 사용자·삭제된 작업 모두 **404**(403 아님, id 추측 차단). 열람 권한만 있는 사용자가 cancel/retry 하면 404(변경 권한은 인큐한 본인만, 응답으로 존재 여부를 흘리지 않음) | `tests/test_api.py::test_other_user_gets_404`, `::test_other_tenant_gets_404`, `::test_subject_scope_grants_read_but_not_control` |
+| 4 | 권한 없는 사용자가 타인 작업 조회 시 404 | `app/iam.py`(S2-IAM 스텁) + `service.get_visible`: 타 org·타 사용자·삭제된 작업 모두 **404**(403 아님, id 추측 차단). 열람 권한만 있는 사용자가 cancel/retry 하면 404(변경 권한은 인큐한 본인만, 응답으로 존재 여부를 흘리지 않음) | `tests/integration/test_api.py::test_other_user_gets_404`, `::test_other_tenant_gets_404`, `::test_subject_scope_grants_read_but_not_control` |
 
 추가로 스펙 본문의 규칙(①~④)과 프론트 폴링 계약 전체를 각각 테스트로 고정했습니다.
 
@@ -83,7 +83,7 @@ POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
   열람은 범위로 허용해도 **변경(cancel·retry)은 인큐한 본인만** 가능하며, 범위만 있는 호출자에게는 다른 무권한 호출자와 같은 **404**를 돌려줍니다(id 탐색 차단).
 - 조회는 GET, retry·cancel은 스펙에 적힌 그대로 **POST** `/api/sai/tasks/{id}/retry`, `POST /api/sai/tasks/{id}/cancel` 입니다.
 - 오류 응답은 항상 `{"error": {"code", "message"}}`이며, 예상 밖 예외는 500 `INTERNAL`로만 나가고 추적·경로·드라이버
-  메시지는 응답에 싣지 않습니다(`tests/test_api.py::test_unexpected_errors_do_not_leak_internals`).
+  메시지는 응답에 싣지 않습니다(`tests/integration/test_api.py::test_unexpected_errors_do_not_leak_internals`).
 
 ## 6. 프론트엔드 계약
 
@@ -105,7 +105,7 @@ POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
 - CHECK: `status` 허용값, `progress BETWEEN 0 AND 100`, `attempts >= 0`, `review_level IN ('L1','L2','L3')`
 - `sai_task_event`는 감사용 append-only 로그라 공통 컬럼 중 `id/org_id/created_at/created_by`만 가집니다(수정·삭제가 없는 테이블).
 - 스키마는 **Alembic 단일 경로**로만 만듭니다(`create_all` 없음). `migrations/versions/0001_sai_task.py`가 초기 리비전이며,
-  `alembic check`가 모델과 마이그레이션의 드리프트 0을 확인합니다(`tests/test_migrations.py`).
+  `alembic check`가 모델과 마이그레이션의 드리프트 0을 확인합니다(`tests/integration/test_migrations.py`).
 
 ## 8. 실행과 테스트
 
@@ -122,13 +122,13 @@ export REDIS_URL="redis://127.0.0.1:6379/0"
 sh scripts/test.sh
 ```
 
-테스트는 세 계층으로 나뉘고, 이름표(`pytest -m offline` / `-m "not offline"`)로 골라 돌릴 수 있습니다.
+테스트는 **디렉터리로 계층이 갈려 있고**(`tests/offline/`, `tests/integration/`, `frontend/tests/`), pytest 마커(`-m offline`)도 함께 붙어 있습니다.
 
 | 계층 | 무엇을 검증 | 필요한 것 | 명령 |
 | --- | --- | --- | --- |
-| **offline** (34) | 대기열 규칙(멱등·동시성 상한·재시도 상한·취소 우선)·타임아웃 메커니즘·신원 서명 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest -m offline` + 결정적 데모) |
-| **integration** (62) | 실제 PostgreSQL 16 스키마/마이그레이션, 실제 Redis+RQ, HTTP API, 동시성 락 | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
-| **frontend** (11) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
+| **offline** (34, `tests/offline/`) | 대기열 규칙(멱등·동시성 상한·재시도 상한·취소 우선)·타임아웃 메커니즘·신원 서명 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
+| **integration** (62, `tests/integration/`) | 실제 PostgreSQL 16 스키마/마이그레이션, 실제 Redis+RQ, HTTP API, 동시성 락 | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
+| **frontend** (11, `frontend/tests/`) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
 
 인프라 없이 코어 로직을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 사용):
 
@@ -148,13 +148,13 @@ cd frontend && npx tsc --noEmit
 ## 9. 데이터·보안
 
 - 가상 데이터만 사용합니다: 테스트 픽스처의 회원사는 `虚构会员企业甲`처럼 가상임이 드러나는 이름이고, 실제 개인정보·연락처·
-  이메일·고객사명은 저장소 어디에도 없습니다(`tests/test_privacy.py`가 정규식으로 검사).
+  이메일·고객사명은 저장소 어디에도 없습니다(`tests/integration/test_privacy.py`가 정규식으로 검사).
 - 자격증명은 환경변수에서만 읽습니다. 저장소에는 DSN·비밀번호가 **하나도** 없습니다
   (`app/config.py`는 기본값 없이 환경변수를 요구하고, 누락되면 기동에 실패합니다).
   로컬 기동 스크립트는 실행할 때마다 **임의 비밀번호를 생성**해 git-ignore된 `.pgdata/dsn`에만 기록하고,
   CI는 워크플로우 실행마다 달라지는 값(`${{ github.run_id }}`)을 서비스 컨테이너 비밀번호로 주입해
   **실제 SCRAM 인증**을 통과시키며, 저장소에도 Actions 시크릿에도 고정 비밀값이 없습니다.
-  `tests/test_privacy.py`가 `user:password@` 형태의 DSN과 주요 자격증명 패턴이 저장소에 없는지 검사합니다.
+  `tests/integration/test_privacy.py`가 `user:password@` 형태의 DSN과 주요 자격증명 패턴이 저장소에 없는지 검사합니다.
 - 신원 헤더는 그대로 믿지 않습니다: `X-Subject-Scopes`는 `[a-z0-9_-]{1,32}` 라벨 최대 20개만 허용하고(그 외 400 `INVALID_SCOPES`,
   JSON·경로·와일드카드·개행 불가), Principal은 frozen dataclass라 요청 데이터와 합쳐지지 않습니다.
 - 앱 코드에는 외부로 데이터를 보내는 SDK/HTTP 클라이언트가 없습니다(PostgreSQL·Redis 외 외부 통신 없음, 같은 테스트가 import까지 검사).
@@ -200,7 +200,8 @@ app/
   offline_flow.py  인프라 없는 인메모리 흐름(데모·offline 테스트가 사용)
 migrations/     Alembic (0001_sai_task)
 frontend/       pollSaiTask.ts + Vitest
-tests/          pytest 8개 파일(인큐·워커·API·동시성·RQ·마이그레이션·데이터안전)
+tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (34)
+tests/integration/  API·워커·인큐·동시성·RQ·마이그레이션·데이터안전 (62)
 docs/           reproduce.md, api.md, test-results.txt, http-smoke.txt
 scripts/        pg_start/pg_stop/redis_start/redis_stop/test/offline/smoke/versions/frontend_test
 ```

@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 PY=${PYTHON:-python3}
 
 echo "== offline unit tests (rules, deadline, identity, offline flow)"
-"$PY" -m pytest -m offline -q
+"$PY" -m pytest tests/offline -q
 echo "== deterministic offline demonstration"
 "$PY" scripts/offline_demo.py

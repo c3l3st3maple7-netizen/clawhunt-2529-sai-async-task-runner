@@ -25,7 +25,7 @@ jobs:
         run: python -m pip install --upgrade pip pytest==9.2.0
 
       - name: Offline unit tests (no PostgreSQL, no Redis)
-        run: python -m pytest -m offline -q
+        run: python -m pytest tests/offline -q
 
       - name: Deterministic offline demonstration
         run: python scripts/offline_demo.py

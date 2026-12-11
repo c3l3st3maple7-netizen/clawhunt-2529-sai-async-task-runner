@@ -16,7 +16,7 @@ No new upgrade operations detected.
 All checks passed!
 
 == mypy
-Success: no issues found in 30 source files
+Success: no issues found in 32 source files
 
 == pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
 ============================= test session starts ==============================
@@ -28,18 +28,18 @@ plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
 collected 96 items
 
-tests/test_api.py .................                                      [ 17%]
-tests/test_concurrency.py ......                                         [ 23%]
-tests/test_deadline_unit.py .......                                      [ 31%]
-tests/test_enqueue.py ...........                                        [ 42%]
-tests/test_iam.py ................                                       [ 59%]
-tests/test_migrations.py ....                                            [ 63%]
-tests/test_offline_flow.py ...........                                   [ 75%]
-tests/test_privacy.py ......                                             [ 81%]
-tests/test_queue_redis.py .....                                          [ 86%]
-tests/test_worker.py .............                                       [100%]
+tests/integration/test_api.py .................                          [ 17%]
+tests/integration/test_concurrency.py ......                             [ 23%]
+tests/integration/test_enqueue.py ...........                            [ 35%]
+tests/integration/test_migrations.py ....                                [ 39%]
+tests/integration/test_privacy.py ......                                 [ 45%]
+tests/integration/test_queue_redis.py .....                              [ 51%]
+tests/integration/test_worker.py .............                           [ 64%]
+tests/offline/test_deadline.py .......                                   [ 71%]
+tests/offline/test_flow.py ...........                                   [ 83%]
+tests/offline/test_iam.py ................                               [100%]
 
-============================= 96 passed in 49.36s ==============================
+============================= 96 passed in 50.75s ==============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -62,6 +62,6 @@ tsc: no type errors
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  12:09:08
-   Duration  670ms (transform 62ms, setup 0ms, collect 71ms, tests 11ms, environment 0ms, prepare 180ms)
+   Start at  12:18:10
+   Duration  561ms (transform 53ms, setup 0ms, collect 59ms, tests 10ms, environment 0ms, prepare 164ms)
 

@@ -5,9 +5,9 @@
 
 | 계층 | 명령 | 필요한 것 | 검증 대상 |
 | --- | --- | --- | --- |
-| 1. offline | `sh scripts/offline.sh` | Python 3.11+ | 멱등 인큐·상한·재시도 상한·취소 우선·타임아웃·신원 서명 |
-| 2. 모델 스텁 | `SAI_TASK_DEADLINE_SECONDS=0.05 pytest tests/test_worker.py` | PostgreSQL | 실제 DB에서의 타임아웃 종결 |
-| 3. 실 인프라 | `sh scripts/test.sh` | PostgreSQL 16 + Redis | 마이그레이션·RQ 워커·동시성 락·HTTP API |
+| 1. offline | `sh scripts/offline.sh` (`tests/offline/`) | Python 3.11+ | 멱등 인큐·상한·재시도 상한·취소 우선·타임아웃·신원 서명 |
+| 2. 모델 스텁 | `SAI_TASK_DEADLINE_SECONDS=0.05 pytest tests/integration/test_worker.py` | PostgreSQL | 실제 DB에서의 타임아웃 종결 |
+| 3. 실 인프라 | `sh scripts/test.sh` (`tests/integration/`) | PostgreSQL 16 + Redis | 마이그레이션·RQ 워커·동시성 락·HTTP API |
 | 4. 실 HTTP | `sh scripts/smoke.sh` | uvicorn | 인큐→워커→조회→404/409 왕복 |
 
 ## 0. 준비
@@ -25,7 +25,7 @@ sh scripts/offline.sh
 
 두 부분입니다.
 
-1. `python -m pytest -m offline -q` — 34건. `app/rules.py`의 순수 결정 함수(입력 해시·활성 창·org 상한·재시도 상한·
+1. `python -m pytest tests/offline -q` — 34건. `app/rules.py`의 순수 결정 함수(입력 해시·활성 창·org 상한·재시도 상한·
    취소 우선), `app/deadline.py`의 SIGALRM/스레드 타임아웃, `app/iam.py`의 서명·스코프 검증,
    그리고 `app/offline_flow.py`(인메모리 흐름)가 같은 결정 함수로 인큐→실행→타임아웃→재시도→상한을 재현합니다.
 2. `python scripts/offline_demo.py` — 같은 흐름을 사람이 읽는 표로 출력합니다(실행 0.05초, 15/15 PASS).
@@ -42,7 +42,7 @@ cd frontend && npx vitest run && npx tsc --noEmit
 ## 1.5. 타임아웃 메커니즘만 오프라인으로
 
 ```sh
-python -m pytest tests/test_deadline_unit.py -q   # 7 passed, DB·Redis·네트워크 불필요
+python -m pytest tests/offline/test_deadline.py -q   # 7 passed, DB·Redis·네트워크 불필요
 ```
 
 SIGALRM/스레드 두 경로가 실제로 호출을 **중단**시키는지, 예산 내 호출은 값을 그대로 돌려주는지,
@@ -51,7 +51,7 @@ SIGALRM/스레드 두 경로가 실제로 호출을 **중단**시키는지, 예�
 ## 1.6. 신원 검증 경계도 오프라인으로
 
 ```sh
-python -m pytest tests/test_iam.py -q     # 7 passed, DB·Redis 불필요
+python -m pytest tests/offline/test_iam.py -q     # 7 passed, DB·Redis 불필요
 ```
 
 `SAI_GATEWAY_HMAC_SECRET`을 설정하면 게이트웨이가 서명한 principal만 통과합니다. 정상 서명/누락/위조/시차 초과와
@@ -70,7 +70,7 @@ python -m uvicorn app.main:app --port 8099
 ```sh
 export SAI_FAKE_LLM_DELAY_SECONDS=5     # 모델이 5초 걸리는 상황
 export SAI_TASK_DEADLINE_SECONDS=0.05   # 테스트 설정에서 한도만 축소
-python -m pytest tests/test_worker.py -q
+python -m pytest tests/integration/test_worker.py -q
 ```
 
 `failed` + `error_code=TIMEOUT`, `attempts=1`, `finished_at` 기록까지 단정합니다.

@@ -12,8 +12,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from alembic import command
-from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
@@ -55,7 +53,10 @@ PAYLOAD: dict[str, object] = {
 }
 
 
-def alembic_config() -> Config:
+def alembic_config():
+    # Imported lazily so the offline suite needs nothing but pytest.
+    from alembic.config import Config
+
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "migrations"))
     return cfg
@@ -70,6 +71,8 @@ def engine() -> Iterator[Engine]:
         conn.execute(text("DROP SCHEMA public CASCADE"))
         conn.execute(text("CREATE SCHEMA public"))
     bootstrap.dispose()
+
+    from alembic import command
 
     command.upgrade(alembic_config(), "head")
 

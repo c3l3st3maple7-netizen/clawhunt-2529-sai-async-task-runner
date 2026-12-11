@@ -39,7 +39,7 @@ tests/test_privacy.py ......                                             [ 81%]
 tests/test_queue_redis.py .....                                          [ 86%]
 tests/test_worker.py .............                                       [100%]
 
-============================= 96 passed in 54.17s ==============================
+============================= 96 passed in 49.36s ==============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -49,7 +49,7 @@ tsc: no type errors
  RUN  v3.2.4 <repo>/frontend
 
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 2ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 5ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 4ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > returns as soon as the task reaches in_review 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a failed task with its error code 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > reports UNKNOWN when a failed task carries no error code 0ms
@@ -62,6 +62,6 @@ tsc: no type errors
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  12:02:04
-   Duration  759ms (transform 76ms, setup 0ms, collect 98ms, tests 11ms, environment 0ms, prepare 236ms)
+   Start at  12:09:08
+   Duration  670ms (transform 62ms, setup 0ms, collect 71ms, tests 11ms, environment 0ms, prepare 180ms)
 

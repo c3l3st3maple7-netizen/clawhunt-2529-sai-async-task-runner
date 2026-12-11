@@ -100,6 +100,7 @@ POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
 
 - `uq_sai_task_active_input`: `(org_id, input_hash)` 부분 유니크 인덱스(활성 상태에서만)
 - CHECK: `status` 허용값, `progress BETWEEN 0 AND 100`, `attempts >= 0`, `review_level IN ('L1','L2','L3')`
+- `sai_task_event`는 감사용 append-only 로그라 공통 컬럼 중 `id/org_id/created_at/created_by`만 가집니다(수정·삭제가 없는 테이블).
 - 스키마는 **Alembic 단일 경로**로만 만듭니다(`create_all` 없음). `migrations/versions/0001_sai_task.py`가 초기 리비전이며,
   `alembic check`가 모델과 마이그레이션의 드리프트 0을 확인합니다(`tests/test_migrations.py`).
 
@@ -172,6 +173,6 @@ app/
 migrations/     Alembic (0001_sai_task)
 frontend/       pollSaiTask.ts + Vitest
 tests/          pytest 8개 파일(인큐·워커·API·동시성·RQ·마이그레이션·데이터안전)
-docs/           reproduce.md, api.md, test-results.txt
-scripts/        pg_start/pg_stop/redis_start/redis_stop/test/frontend_test
+docs/           reproduce.md, api.md, test-results.txt, http-smoke.txt
+scripts/        pg_start/pg_stop/redis_start/redis_stop/test/frontend_test/smoke/versions
 ```

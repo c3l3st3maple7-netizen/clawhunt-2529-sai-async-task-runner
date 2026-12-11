@@ -25,8 +25,8 @@ echo "== alembic upgrade head"
 echo "== alembic check"
 "$PY" -m alembic check
 echo "== ruff"
-"$PY" -m ruff check --force-exclude app tests migrations
+"$PY" -m ruff check --force-exclude app tests migrations scripts
 echo "== mypy"
-"$PY" -m mypy app tests migrations
+"$PY" -m mypy app tests migrations scripts
 echo "== pytest"
 "$PY" -m pytest "$@"

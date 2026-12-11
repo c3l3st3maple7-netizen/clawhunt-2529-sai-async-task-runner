@@ -16,7 +16,7 @@ No new upgrade operations detected.
 All checks passed!
 
 == mypy
-Success: no issues found in 23 source files
+Success: no issues found in 24 source files
 
 == pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
 ============================= test session starts ==============================
@@ -36,7 +36,7 @@ tests/test_privacy.py ......                                             [ 71%]
 tests/test_queue_redis.py .....                                          [ 80%]
 tests/test_worker.py ............                                        [100%]
 
-============================= 60 passed in 46.09s ==============================
+============================= 60 passed in 49.67s ==============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -46,19 +46,19 @@ tsc: no type errors
  RUN  v3.2.4 <repo>/frontend
 
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 2ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 4ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 9ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > returns as soon as the task reaches in_review 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a failed task with its error code 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > reports UNKNOWN when a failed task carries no error code 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a cancelled task and reports progress on the way 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > keeps polling through a transient network error 1ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops when the caller aborts 0ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > honours custom interval and max polls 0ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > honours custom interval and max polls 1ms
  ✓ tests/pollSaiTask.test.ts > helpers > knows which statuses end the wait 0ms
  ✓ tests/pollSaiTask.test.ts > helpers > clamps progress into 0..100 0ms
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  10:42:20
-   Duration  547ms (transform 60ms, setup 0ms, collect 61ms, tests 10ms, environment 0ms, prepare 151ms)
+   Start at  10:47:25
+   Duration  684ms (transform 61ms, setup 0ms, collect 75ms, tests 16ms, environment 0ms, prepare 203ms)
 

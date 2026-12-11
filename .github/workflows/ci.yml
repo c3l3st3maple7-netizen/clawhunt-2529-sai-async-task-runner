@@ -59,17 +59,7 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Report service versions
-        run: |
-          python - <<'PY'
-          import sys
-          import psycopg
-          import redis
-          with psycopg.connect("127.0.0.1", port=5432, user="postgres", password="ci_local_dev", dbname="sai") as conn:
-              print("python:", sys.version.split()[0])
-              print("postgres:", conn.execute("select version()").fetchone()[0])
-          client = redis.Redis.from_url("redis://127.0.0.1:6379/0")
-          print("redis:", client.info("server")["redis_version"])
-          PY
+        run: python scripts/versions.py
 
       - name: Migrate an empty database
         run: |
@@ -77,10 +67,10 @@ jobs:
           python -m alembic check
 
       - name: Lint (ruff)
-        run: python -m ruff check app tests migrations
+        run: python -m ruff check app tests migrations scripts
 
       - name: Type check (mypy)
-        run: python -m mypy app tests migrations
+        run: python -m mypy app tests migrations scripts
 
       - name: Test (pytest, real PostgreSQL + real Redis)
         run: python -m pytest -v

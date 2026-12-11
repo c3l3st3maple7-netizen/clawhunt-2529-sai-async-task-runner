@@ -1,0 +1,83 @@
+# 재현 절차 (평가자가 직접 확인하는 순서)
+
+세 계층으로 나눠 두었습니다. 아래로 갈수록 무겁지만, 위 계층만으로도 인수 기준의 핵심 동작을 확인할 수 있습니다.
+
+## 0. 준비
+
+```sh
+pip install -r requirements-dev.txt        # 런타임 + pytest/ruff/mypy, 버전 고정
+cd frontend && npm ci && cd ..             # Vitest
+```
+
+## 1. 오프라인 계층 — DB·네트워크 없이
+
+```sh
+cd frontend && npx vitest run && npx tsc --noEmit
+```
+
+`pollSaiTask`의 90회 상한·2초 간격·타임아웃 문구·실패/취소/중단/일시오류 처리를 실제 타이머 없이 검증합니다.
+
+## 2. 모델 스텁 계층 — DB는 필요, LLM은 불필요
+
+`FakeLLM`이 기본값이라 외부 모델 호출이 없습니다. 타임아웃 실험은 코드 수정 없이 환경변수만으로:
+
+```sh
+export SAI_FAKE_LLM_DELAY_SECONDS=5     # 모델이 5초 걸리는 상황
+export SAI_TASK_DEADLINE_SECONDS=0.05   # 테스트 설정에서 한도만 축소
+python -m pytest tests/test_worker.py -q
+```
+
+`failed` + `error_code=TIMEOUT`, `attempts=1`, `finished_at` 기록까지 단정합니다.
+
+## 3. 실 인프라 계층 — 실제 PostgreSQL 16 + 실제 Redis
+
+```sh
+sh scripts/test.sh
+```
+
+스크립트가 하는 일:
+
+1. `scripts/pg_start.sh` — PostgreSQL 16 클러스터를 `127.0.0.1:55432`에 TCP+SCRAM으로 기동하고
+   `.pgdata/dsn`에 DSN을 기록(`pg_ctl`이 없으면 `PG_BIN` 지정).
+2. `scripts/redis_start.sh` — Redis를 `127.0.0.1:55579`에 기동(`Redis 6.2+`), `.redis-data/dsn` 기록.
+3. `alembic upgrade head` → `alembic check`(드리프트 0).
+4. `ruff check` → `mypy` → `pytest`.
+5. 종료 시 두 서버를 내립니다.
+
+CI(GitHub Actions)에서는 서비스 컨테이너가 떠 있으므로 `DATABASE_URL`·`REDIS_URL`만 지정하면 1~2단계를 건너뜁니다.
+
+## 4. 실제 HTTP 확인 (ASGI 테스트가 아닌 실서버)
+
+```sh
+sh scripts/smoke.sh
+```
+
+내부적으로 `uvicorn app.main:app`을 띄우고 `curl`로 인큐 → 조회 → 재시도 → 취소 → 404를 호출한 뒤 서버를 내립니다.
+출력 예시는 `docs/http-smoke.txt`에 그대로 남겨 두었습니다.
+
+직접 호출하려면:
+
+```sh
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8099 &
+curl -s -X POST http://127.0.0.1:8099/api/sai/tasks \
+  -H 'Content-Type: application/json' -H 'X-User-Id: kim' -H 'X-Org-Id: 00000000-0000-0000-0000-000000000001' \
+  -d '{"task_type":"invite_draft","subject":"invite","input":{"company":"虚构会员企业甲","instruction":"写一封招商邀请函"}}'
+```
+
+같은 요청을 세 번 보내면 `task_id`가 모두 같고 `created`가 처음만 `true`입니다(인수 기준 1).
+
+## 5. 워커 기동
+
+```sh
+python -m app.worker            # 상시 워커 (RQ Worker, 잡마다 fork)
+python -m app.worker --burst    # 큐를 한 번 비우고 종료 (배치·점검용)
+python -m app.worker --inline   # 같은 프로세스에서 실행 (디버깅)
+```
+
+## 6. 마이그레이션만 따로
+
+```sh
+python -m alembic upgrade head
+python -m alembic check          # "No new upgrade operations detected" 이어야 함
+python -m alembic downgrade base # 되돌리기
+```

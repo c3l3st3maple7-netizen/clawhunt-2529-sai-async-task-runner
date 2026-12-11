@@ -1,0 +1,177 @@
+# S5-SAI-007 会员空间平台 · 招商 AI 异步任务执行器与任务状态查询接口
+
+환경설정(env)만으로 재현되는 로컬 구현입니다. 실제 고객 데이터·고객사명·실제 개인정보는 포함하지 않으며,
+모든 예시 값은 가상의 회원사·문안입니다.
+
+- 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
+- 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
+- 상태 머신: `queued → running → in_review | failed | cancelled`
+
+## 1. 인수 기준 → 구현 → 테스트 매핑
+
+| # | 인수 기준 | 구현 | 테스트 |
+| --- | --- | --- | --- |
+| 1 | 같은 입력을 3회 연속 인큐해도 `task_id` 1개 | `input_hash(task_type, input)`(정규화 JSON → SHA-256) + `(org_id, input_hash)` **부분 유니크 인덱스**(`deleted_at IS NULL AND status IN ('queued','running','in_review')`) + savepoint `IntegrityError` 복구 | `tests/test_enqueue.py::test_three_identical_enqueues_return_the_same_task_id`, `::test_input_key_order_and_spacing_do_not_create_a_second_task`, `tests/test_concurrency.py::test_parallel_identical_enqueues_create_exactly_one_row`(6스레드 동시 인큐), `tests/test_api.py::test_create_is_idempotent_three_times` |
+| 2 | FakeLLM 타임아웃 시 `failed` + `error_code=TIMEOUT` | `SAI_TASK_DEADLINE_SECONDS`(기본 180) + `app/deadline.py`(메인스레드 SIGALRM / 스레드 `Future.result(timeout)`) → `_finalize(status="failed", error_code="TIMEOUT")` | `tests/test_worker.py::test_timeout_marks_task_failed_with_timeout_code`, `::test_deadline_comes_from_environment_config`, `::test_timeout_works_in_thread_mode` |
+| 3 | `pollSaiTask` 90회 후 폴링 중단·타임아웃 결과 | `frontend/src/pollSaiTask.ts`(2초 간격, 최대 90, `仍在处理，可稍后在任务列表查看`) | `frontend/tests/pollSaiTask.test.ts` 11건(90회·89회 sleep, 실제 2초 간격, 실패·취소·중단·일시오류) |
+| 4 | 권한 없는 사용자가 타인 작업 조회 시 404 | `app/iam.py`(S2-IAM 스텁) + `service.get_visible`: 타 org·타 사용자·삭제된 작업 모두 **404**(403 아님, id 추측 차단) | `tests/test_api.py::test_other_user_gets_404`, `::test_other_tenant_gets_404`, `::test_subject_scope_grants_read_only_view` |
+
+추가로 스펙 본문의 규칙(①~④)과 프론트 폴링 계약 전체를 각각 테스트로 고정했습니다.
+
+## 2. 처리 흐름
+
+```
+POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
+                                           │  input_hash로 활성 작업 조회 → 있으면 그대로 반환
+                                           │  없으면 INSERT (부분 유니크 인덱스가 최종 방어선)
+                                           └─ COMMIT
+                                                 │
+                                                 ▼  queue.push(task_id)  ← RQ (Redis list)
+                                      ┌───────────────────────┐
+                                      │ RQ worker             │
+                                      │ app.worker.execute_task│
+                                      └───────────────────────┘
+                                                 │ ① row FOR UPDATE + org별 pg_advisory_xact_lock
+                                                 │ ② running 수 < SAI_MAX_CONCURRENCY_PER_ORG ?
+                                                 │      아니면 enqueue_in(2초) 후 queued 유지
+                                                 ▼
+                                          running (attempts+1, progress 0)
+                                                 │ ③ handler 실행 (LLM 포트 + progress 콜백)
+                                                 │    180초 초과 → SIGALRM → failed/TIMEOUT
+                                                 ▼
+                                     in_review (progress 100, output_version+1)
+```
+
+- 작업 행이 유일한 진실이고 큐에는 `task_id`만 담깁니다. 중복·지연 잡이 와도 `status != queued`면 `skipped`로 끝나므로
+  재전달이 안전합니다.
+- 실행 중 사용자가 `cancel`하면 늦게 끝난 핸들러 결과가 상태를 되돌리지 않습니다(`_finalize`가 `running`이 아닌 행을 덮어쓰지 않음, 테스트로 고정).
+
+## 3. Redis 큐: RQ를 고른 이유
+
+- 이 서비스의 워커는 FastAPI와 **같은 동기 SQLAlchemy 2 ORM 세션**을 씁니다. RQ는 동기 callable을 그대로 받으므로
+  워커용 DB 스택을 하나 더 만들 필요가 없습니다. arq는 asyncio 전용이라 async 엔진·세션을 별도로 유지해야 합니다.
+- 스펙의 "org 동시성 상한 초과 시 대기"를 **지연 잡**(`enqueue_in`)으로 표현할 수 있습니다. arq에도 지연 실행은 있지만
+  동기 ORM과 섞을 때의 이점이 없습니다.
+- 워커 기동: `python -m app.worker`(RQ `Worker`, 잡마다 fork) / `python -m app.worker --burst`(한 번 비우고 종료) /
+  `--inline`(`SimpleWorker`, 테스트·디버깅). 지연 잡을 처리하도록 `with_scheduler=True`로 뜹니다.
+
+## 4. 동시성·타임아웃·재시도
+
+| 규칙 | 구현 |
+| --- | --- |
+| org별 동시 실행 상한 `SAI_MAX_CONCURRENCY_PER_ORG`(기본 4) | `_claim`에서 작업 행 `FOR UPDATE` → `pg_advisory_xact_lock(org)` → `status='running'` 개수 확인. 락 순서를 고정해 교착 없이 **정확히** 상한을 지킴. 초과 시 `enqueue_in(2초)`로 큐에 남김 |
+| 단일 작업 180초 | `SAI_TASK_DEADLINE_SECONDS`. 워커 메인스레드에서는 `SIGALRM`으로 **호출을 중단**시키고(대기하지 않음), 그 외에는 스레드 타임아웃으로 표시 후 결과 폐기 |
+| attempts 상한 3 | `service.retry`가 `attempts >= 3`이면 409 `ATTEMPTS_EXHAUSTED`. 성공·실패·취소 어느 쪽이든 실행 1회 = attempts 1 |
+| 취소 | `queued`/`running`만 409 없이 `cancelled`, 그 외는 409 `NOT_CANCELLABLE` |
+| 재시도 충돌 | 같은 입력의 활성 작업이 있는데 과거 작업을 재시도하면 409 `ACTIVE_TASK_EXISTS`(유니크 인덱스 위반을 도메인 오류로 변환) |
+
+## 5. API
+
+| 메서드 | 경로 | 설명 | 상태 코드 |
+| --- | --- | --- | --- |
+| POST | `/api/sai/tasks` | 인큐(멱등). `{task_type, subject, input, site_id?}` → `{task_id, created}` | 202 · 401 · 400 · 413 · 422 |
+| GET | `/api/sai/tasks/{id}` | `status, progress, error_code, output_version, review_level, attempts, created_at, finished_at` | 200 · 404 |
+| POST | `/api/sai/tasks/{id}/retry` | 실패·취소 작업 재인큐(최대 3회) | 200 · 404 · 409 |
+| POST | `/api/sai/tasks/{id}/cancel` | `queued`/`running`만 취소 | 200 · 404 · 409 |
+| GET | `/api/sai/tasks` | 작업 목록(본인/권한 범위, `limit`·`offset`) | 200 |
+| GET | `/healthz` | liveness + DB `SELECT 1` | 200 |
+
+- 호출자 식별은 게이트웨이가 넘기는 `X-User-Id`, `X-Org-Id`, `X-Subject-Scopes` 헤더를 `app/iam.py`에서 해석합니다.
+  `X-User-Id` 없으면 401, `X-Org-Id` 없거나 UUID가 아니면 400.
+- 열람 범위: 본인이 만든 작업 + `X-Subject-Scopes`에 해당 `subject`가 포함된 작업. 그 밖은 **404**.
+- 오류 응답은 항상 `{"error": {"code", "message"}}`이며, 예상 밖 예외는 500 `INTERNAL`로만 나가고 추적·경로·드라이버
+  메시지는 응답에 싣지 않습니다(`tests/test_api.py::test_unexpected_errors_do_not_leak_internals`).
+
+## 6. 프론트엔드 계약
+
+`frontend/src/pollSaiTask.ts`
+
+- 기본 간격 `POLL_INTERVAL_MS = 2000`, 최대 `MAX_POLLS = 90`. 90번째 응답이 아직 진행 중이면
+  `{outcome: "timeout", message: "仍在处理，可稍后在任务列表查看"}`을 반환하고 폴링을 멈춥니다(추가 호출 없음).
+- `in_review`/`completed` → `completed`, `failed` → `error_code`와 함께 `failed`(없으면 `UNKNOWN`),
+  `cancelled` → `cancelled`.
+- 일시적 네트워크 오류는 `onError`로 알리고 계속 폴링합니다(작업은 서버에서 계속 돕니다). `AbortSignal`로 즉시 중단 가능.
+- 타이머를 주입(`sleep`)할 수 있어 테스트가 실제 2초를 기다리지 않습니다.
+
+## 7. 데이터 모델·마이그레이션
+
+`sai_task`, `sai_task_event` 두 테이블. 공통 규칙대로 `id(UUID)`, `org_id`, `site_id`, `created_at`, `created_by`,
+`updated_at`, `deleted_at`(소프트 삭제)을 갖고, 금액 필드는 이 단위 범위에 없습니다.
+
+- `uq_sai_task_active_input`: `(org_id, input_hash)` 부분 유니크 인덱스(활성 상태에서만)
+- CHECK: `status` 허용값, `progress BETWEEN 0 AND 100`, `attempts >= 0`, `review_level IN ('L1','L2','L3')`
+- 스키마는 **Alembic 단일 경로**로만 만듭니다(`create_all` 없음). `migrations/versions/0001_sai_task.py`가 초기 리비전이며,
+  `alembic check`가 모델과 마이그레이션의 드리프트 0을 확인합니다(`tests/test_migrations.py`).
+
+## 8. 실행과 테스트
+
+```sh
+pip install -r requirements-dev.txt
+sh scripts/test.sh        # PostgreSQL 16 + Redis 기동 → alembic upgrade/check → ruff → mypy → pytest
+```
+
+CI(서비스 컨테이너가 이미 있는 환경)에서는 `DATABASE_URL`·`REDIS_URL`만 주고 스크립트가 로컬 기동을 건너뜁니다:
+
+```sh
+export DATABASE_URL=postgresql+psycopg://postgres:…@127.0.0.1:5432/sai
+export REDIS_URL=redis://127.0.0.1:6379/0
+sh scripts/test.sh
+```
+
+프론트엔드:
+
+```sh
+cd frontend && npm ci && npm test        # vitest run (11 tests)
+cd frontend && npx tsc --noEmit
+```
+
+실측 결과(원문 출력)는 `docs/test-results.txt`, 재현 절차는 `docs/reproduce.md`에 있습니다.
+
+## 9. 데이터·보안
+
+- 가상 데이터만 사용합니다: 테스트 픽스처의 회원사는 `虚构会员企业甲`처럼 가상임이 드러나는 이름이고, 실제 개인정보·연락처·
+  이메일·고객사명은 저장소 어디에도 없습니다(`tests/test_privacy.py`가 정규식으로 검사).
+- 자격증명은 환경변수에서만 읽습니다. 저장소에 있는 유일한 DSN 형태 문자열은 로컬 QA용 자리표시口令이며 실제 비밀값이 아닙니다.
+- 앱 코드에는 외부로 데이터를 보내는 SDK/HTTP 클라이언트가 없습니다(PostgreSQL·Redis 외 외부 통신 없음, 같은 테스트가 import까지 검사).
+- 업로드 파일이 없는 단위라 SSRF·경로 조작 표면이 없고, 입력 크기는 `SAI_MAX_INPUT_BYTES`(기본 64KiB)로 제한합니다(413).
+- 모든 조회는 `org_id`로 스코프되며, 타 테넌트·타 사용자 접근은 404로 통일했습니다.
+- 로그·응답에 프롬프트 원문이나 모델 응답 전문을 남기지 않고, 작업 결과는 `message`에 4,000자까지만 저장합니다.
+
+## 10. 통합 지점 (다른 단위 의존)
+
+| 의존 | 현재 | 교체 방법 |
+| --- | --- | --- |
+| S2-IAM(신원·역할·데이터 범위) | `app/iam.py::from_headers` 헤더 스텁 | 게이트웨이 principal을 `Principal`로 바꿔 주입. 나머지 코드는 헤더를 직접 읽지 않음 |
+| LLM 게이트웨이 | `app/llm.py::FakeLLM`(오프라인·결정적) | `LLMClient` 구현체를 내부 모델 게이트웨이 호출로 교체(SDK 추가 없이 HTTP 포트 유지) |
+| 작업 유형 | `app/handlers.py::HANDLERS` 3종(`invite_draft`, `company_brief`, `match_suggest`) | 등록만 하면 `task_type` 검증·디스패치·진행률이 그대로 적용 |
+| 프론트 조회 API | `pollSaiTask(taskId, fetchTask)` | `GET /api/sai/tasks/{id}`를 호출하는 `fetchTask`만 주입 |
+
+## 11. 범위 밖 / 알려진 한계
+
+- 검수(`in_review` 이후 승인·반려)와 알림은 다른 단위입니다. 이 서비스는 `in_review`에서 멈추고, `completed` 상태는
+  이후 단계가 쓸 수 있도록 스키마에만 열어 두었습니다.
+- 워커는 RQ 기본 동작(잡마다 fork)을 그대로 씁니다. 다중 호스트로 늘리면 org 상한은 advisory lock 덕에 유지되지만,
+  초과분 재시도는 2초 고정 지연이라 처리량이 낮은 시간대엔 다소 늦게 시작할 수 있습니다(`SAI_REQUEUE_DELAY_SECONDS`로 조정).
+- pgvector는 이 단위에서 쓰지 않습니다(임베딩·유사도 검색 없음). 확장 설치도 하지 않습니다.
+- 인증은 게이트웨이 헤더 스텁이며, S2-IAM 연동은 통합 단계에서 교체합니다.
+
+## 12. 파일 구조
+
+```
+app/
+  main.py       HTTP 엔드포인트·오류 응답
+  service.py    멱등 인큐 / 재시도 / 취소 / 열람 범위
+  worker.py     RQ 잡 함수(클레임·타임아웃·진행률·종료), CLI
+  deadline.py   SIGALRM·스레드 타임아웃
+  queueing.py   RQ 어댑터 + 테스트용 인메모리 큐
+  handlers.py   task_type별 처리 함수 3종
+  llm.py        LLM 포트와 FakeLLM
+  iam.py        S2-IAM 스텁(Principal)
+  models.py     sai_task / sai_task_event
+  config.py     환경변수 단일 출처
+migrations/     Alembic (0001_sai_task)
+frontend/       pollSaiTask.ts + Vitest
+tests/          pytest 8개 파일(인큐·워커·API·동시성·RQ·마이그레이션·데이터안전)
+docs/           reproduce.md, api.md, test-results.txt
+scripts/        pg_start/pg_stop/redis_start/redis_stop/test/frontend_test
+```

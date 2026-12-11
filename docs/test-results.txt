@@ -1,0 +1,64 @@
+== environment
+python: 3.12.16
+PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit
+redis: 6.2.14
+
+== alembic upgrade head (empty database)
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+
+== alembic check
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+No new upgrade operations detected.
+
+== ruff check
+All checks passed!
+
+== mypy
+Success: no issues found in 23 source files
+
+== pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: <repo>
+configfile: pyproject.toml
+testpaths: tests
+plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 60 items
+
+tests/test_api.py ................                                       [ 26%]
+tests/test_concurrency.py ......                                         [ 36%]
+tests/test_enqueue.py ...........                                        [ 55%]
+tests/test_migrations.py ....                                            [ 61%]
+tests/test_privacy.py ......                                             [ 71%]
+tests/test_queue_redis.py .....                                          [ 80%]
+tests/test_worker.py ............                                        [100%]
+
+============================= 60 passed in 46.09s ==============================
+
+== frontend: tsc --noEmit
+tsc: no type errors
+
+== frontend: vitest run
+
+ RUN  v3.2.4 <repo>/frontend
+
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 2ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 4ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > returns as soon as the task reaches in_review 0ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a failed task with its error code 0ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > reports UNKNOWN when a failed task carries no error code 0ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a cancelled task and reports progress on the way 0ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > keeps polling through a transient network error 1ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops when the caller aborts 0ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > honours custom interval and max polls 0ms
+ ✓ tests/pollSaiTask.test.ts > helpers > knows which statuses end the wait 0ms
+ ✓ tests/pollSaiTask.test.ts > helpers > clamps progress into 0..100 0ms
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  10:42:20
+   Duration  547ms (transform 60ms, setup 0ms, collect 61ms, tests 10ms, environment 0ms, prepare 151ms)
+

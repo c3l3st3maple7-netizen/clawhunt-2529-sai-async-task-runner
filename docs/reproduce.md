@@ -30,9 +30,10 @@ sh scripts/offline.sh
    그리고 `app/offline_flow.py`(인메모리 흐름)가 같은 결정 함수로 인큐→실행→타임아웃→재시도→상한을 재현합니다.
 2. `python scripts/offline_demo.py` — 같은 흐름을 사람이 읽는 표로 출력합니다(실행 0.05초, 15/15 PASS).
 
-이 계층이 증명하는 범위는 **규칙과 메커니즘**입니다(멱등 판정, 상한, 재시도/취소 규칙, SIGALRM·스레드 타임아웃, 서명 검증).
-AC1의 PostgreSQL 부분 유니크 인덱스가 동시 삽입을 실제로 막는지, AC2의 SIGALRM이 RQ 포크 자식에서 실제로 동작하는지는
-**3번 계층(tests/integration)** 에서만 증명됩니다. 계층을 섞어 주장하지 않습니다.
+이 계층은 **DB를 전혀 쓰지 않습니다**(인메모리 dict). 증명 범위는 **규칙과 메커니즘**입니다 — 멱등 판정, 상한, 재시도/취소 규칙,
+SIGALRM·스레드 타임아웃, 서명 검증. AC1의 PostgreSQL 부분 유니크 인덱스가 동시 삽입을 실제로 막는지, AC2의 SIGALRM이
+RQ 포크 자식에서 실제로 동작하는지는 **3번 계층(tests/integration)** 에서만 증명됩니다. 그 계층의 마이그레이션 테스트는
+같은 PostgreSQL 16 인스턴스에 scratch DB(`sai_migration_check`)를 CREATE/DROP 하며, offline 계층과는 무관합니다.
 
 `app/offline_flow.py`는 규칙을 복제하지 않고 `app/rules.py`를 그대로 호출합니다. PostgreSQL 어댑터(service/worker)도
 같은 함수를 쓰므로, offline에서 통과한 규칙이 운영 경로와 동일합니다.

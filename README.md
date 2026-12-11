@@ -131,8 +131,9 @@ sh scripts/test.sh
 | **frontend** (11, `frontend/tests/`) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
 
 인프라 없이 코어 **규칙**을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 인메모리 어댑터로 구동).
-이 계층이 증명하는 것은 규칙과 메커니즘이고, AC1의 PostgreSQL 부분 유니크 인덱스 동시성과 AC2의 포크 워커 SIGALRM은
-**integration 계층에서만** 증명됩니다(README·docs/reproduce.md에 계층별 증명 범위를 적어 두었습니다):
+이 계층은 **데이터베이스를 전혀 쓰지 않습니다**(작업은 dict에 담깁니다). AC1의 PostgreSQL 부분 유니크 인덱스 동시성과 AC2의 포크 워커 SIGALRM은
+**integration 계층에서만** 증명됩니다 — 마이그레이션 테스트도 그 계층에서 같은 PostgreSQL 16 인스턴스에 scratch DB(`sai_migration_check`)를
+만들어 돌리고 끝나면 지우므로, offline 계층이나 별도 숨은 DB에 의존하지 않습니다:
 
 ```sh
 python scripts/offline_demo.py     # 15/15 checks passed (0.05s, PostgreSQL·Redis 불필요)

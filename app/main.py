@@ -61,15 +61,22 @@ def principal(
 def create_app(queue: TaskQueue | None = None) -> FastAPI:
     app = FastAPI(title="SAI async tasks", version=__version__)
     if config.gateway_hmac_secret() is None:
+        if config.is_production():
+            raise RuntimeError(
+                "SAI_GATEWAY_HMAC_SECRET is not set: refusing to start in production without a way "
+                "to verify principals (SAI_ENV=" + config.environment() + ")"
+            )
         if not config.allow_unsigned_principal():
             raise RuntimeError(
                 "SAI_GATEWAY_HMAC_SECRET is not set and SAI_ALLOW_UNSIGNED_PRINCIPAL is not enabled: "
                 "the API refuses to start without a way to verify principals"
             )
         logging.getLogger("sai.api").warning(
-            "unsigned principal stub enabled explicitly (SAI_ALLOW_UNSIGNED_PRINCIPAL): "
-            "headers are trusted as-is, integration only"
+            "unsigned principal stub enabled explicitly (SAI_ALLOW_UNSIGNED_PRINCIPAL, SAI_ENV=%s): "
+            "headers are trusted as-is, integration only",
+            config.environment(),
         )
+    app.state.auth_mode = "signed" if config.gateway_hmac_secret() is not None else "unsigned-stub"
     app.state.queue = queue
 
     def task_queue() -> TaskQueue:
@@ -97,7 +104,7 @@ def create_app(queue: TaskQueue | None = None) -> FastAPI:
     @app.get("/healthz")
     def healthz(session: Session = Depends(get_session)) -> dict[str, str]:
         session.execute(text("SELECT 1"))
-        return {"status": "ok", "version": __version__}
+        return {"status": "ok", "version": __version__, "env": config.environment(), "auth": app.state.auth_mode}
 
     @app.post("/api/sai/tasks", status_code=202, response_model=EnqueueOut)
     def create_task(

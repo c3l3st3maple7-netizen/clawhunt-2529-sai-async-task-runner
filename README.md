@@ -126,11 +126,13 @@ sh scripts/test.sh
 
 | 계층 | 무엇을 검증 | 필요한 것 | 명령 |
 | --- | --- | --- | --- |
-| **offline** (36, `tests/offline/`) | 대기열 규칙(멱등·동시성 상한·재시도 상한·취소 우선)·타임아웃 메커니즘·신원 서명 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
-| **integration** (66, `tests/integration/`) | 실제 PostgreSQL 16 스키마/마이그레이션, 실제 Redis+RQ(포크 워커 포함), HTTP API, 동시성 락 | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
+| **offline** (37, `tests/offline/`) | **규칙 수준**: 멱등 판정·org 상한·재시도 상한·취소 우선(인메모리 어댑터), SIGALRM/스레드 타임아웃 메커니즘, 신원 서명·스코프 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
+| **integration** (66, `tests/integration/`) | **인프라 수준**: PG 부분 유니크 인덱스의 실제 동시성 차단, 실제 Redis+RQ(포크 워커)에서의 SIGALRM 타임아웃, 마이그레이션, HTTP API | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
 | **frontend** (11, `frontend/tests/`) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
 
-인프라 없이 코어 로직을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 사용):
+인프라 없이 코어 **규칙**을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 인메모리 어댑터로 구동).
+이 계층이 증명하는 것은 규칙과 메커니즘이고, AC1의 PostgreSQL 부분 유니크 인덱스 동시성과 AC2의 포크 워커 SIGALRM은
+**integration 계층에서만** 증명됩니다(README·docs/reproduce.md에 계층별 증명 범위를 적어 두었습니다):
 
 ```sh
 python scripts/offline_demo.py     # 15/15 checks passed (0.05s, PostgreSQL·Redis 불필요)

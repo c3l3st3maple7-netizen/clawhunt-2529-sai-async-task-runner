@@ -130,6 +130,20 @@ def test_missing_secret_refuses_principals_unless_explicitly_allowed(monkeypatch
     assert caught.value.code == "PRINCIPAL_UNVERIFIED"
 
 
+def test_production_never_accepts_an_unsigned_principal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
+    monkeypatch.setenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", "true")
+    monkeypatch.setenv("SAI_ENV", "production")
+    with pytest.raises(ApiError) as caught:
+        iam.from_headers("kim", str(ORG), "invite")
+    assert caught.value.status == 503
+
+    # A missing SAI_ENV also counts as production: the safe reading of silence.
+    monkeypatch.delenv("SAI_ENV", raising=False)
+    with pytest.raises(ApiError):
+        iam.from_headers("kim", str(ORG), "invite")
+
+
 def test_unsigned_stub_requires_the_explicit_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
     for value in ("", "0", "false", "no"):

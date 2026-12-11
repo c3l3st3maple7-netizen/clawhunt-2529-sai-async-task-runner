@@ -90,6 +90,19 @@ def gateway_hmac_secret() -> bytes | None:
     return value.encode("utf-8")
 
 
+def environment() -> str:
+    """Deployment environment. Defaults to ``production`` on purpose.
+
+    The unsigned principal stub is only honoured outside production, so a process
+    that never said which environment it runs in is treated as production.
+    """
+    return os.environ.get("SAI_ENV", "production").strip().lower()
+
+
+def is_production() -> bool:
+    return environment() == "production"
+
+
 def allow_unsigned_principal() -> bool:
     """Explicit opt-in for the pre-IAM header stub (``SAI_ALLOW_UNSIGNED_PRINCIPAL``).
 

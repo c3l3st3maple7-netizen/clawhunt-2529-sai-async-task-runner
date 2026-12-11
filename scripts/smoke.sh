@@ -10,8 +10,9 @@ BASE="http://127.0.0.1:$PORT"
 RUN_ID=$(date -u +%Y%m%dT%H%M%SZ)-$$
 # No gateway secret in this demo: the unsigned principal stub must be opted into
 # explicitly, exactly like a deployment would have to.
+SAI_ENV=development
 SAI_ALLOW_UNSIGNED_PRINCIPAL=true
-export SAI_ALLOW_UNSIGNED_PRINCIPAL
+export SAI_ENV SAI_ALLOW_UNSIGNED_PRINCIPAL
 BODY=$(printf '{"task_type":"invite_draft","subject":"invite","input":{"company":"虚构会员企业甲","instruction":"写一封招商邀请函 %s"}}' "$RUN_ID")
 
 if [ -z "${DATABASE_URL:-}" ]; then

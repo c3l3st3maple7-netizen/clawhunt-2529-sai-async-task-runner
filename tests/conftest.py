@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Tests run without a gateway secret, so they opt into the stub explicitly —
 # the same switch a deployment would have to turn on, never a silent default.
+os.environ.setdefault("SAI_ENV", "test")
 os.environ.setdefault("SAI_ALLOW_UNSIGNED_PRINCIPAL", "true")
 
 # No DSN literal lives in the repository: a test run takes it from the

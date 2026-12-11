@@ -222,15 +222,26 @@ def test_the_api_refuses_to_start_without_a_way_to_verify_principals(
     with pytest.raises(RuntimeError):
         create_app()
 
+    # The stub alone is not enough: production refuses it outright.
+    monkeypatch.setenv("SAI_ENV", "production")
     monkeypatch.setenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", "true")
-    assert create_app() is not None
+    with pytest.raises(RuntimeError):
+        create_app()
+
+    monkeypatch.setenv("SAI_ENV", "test")
+    monkeypatch.setenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", "true")
+    assert create_app().state.auth_mode == "unsigned-stub"
 
     monkeypatch.delenv("SAI_ALLOW_UNSIGNED_PRINCIPAL", raising=False)
     monkeypatch.setenv("SAI_GATEWAY_HMAC_SECRET", "api-test-shared-secret")
-    assert create_app() is not None
+    monkeypatch.setenv("SAI_ENV", "production")
+    assert create_app().state.auth_mode == "signed"
 
 
-def test_healthz(client: TestClient) -> None:
+def test_healthz_reports_the_environment_and_auth_mode(client: TestClient) -> None:
     response = client.get("/healthz")
     assert response.status_code == 200
-    assert response.json()["status"] == "ok"
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["auth"] == "unsigned-stub"
+    assert body["env"] == "test"

@@ -95,7 +95,7 @@ def from_headers(
     raw_scopes = x_subject_scopes or ""
     if secret is not None:
         _verify(secret, x_user_id, x_org_id, raw_scopes, x_principal_ts, x_principal_signature)
-    elif not config.allow_unsigned_principal():
+    elif config.is_production() or not config.allow_unsigned_principal():
         # No signature can be checked and the operator did not opt into the stub:
         # refuse rather than trust whatever the caller wrote.
         raise ApiError(

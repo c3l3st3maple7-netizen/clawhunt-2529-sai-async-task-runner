@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | `X-User-Id` | 예 | 호출자. 없으면 401 `UNAUTHENTICATED` |
 | `X-Org-Id` | 예 | 테넌트 UUID. 없으면 400 `ORG_REQUIRED`, 형식 오류면 400 `ORG_INVALID` |
-| `X-Subject-Scopes` | 아니오 | 열람 가능한 `subject` 목록(쉼표 구분). 예: `invite,company` |
+| `X-Subject-Scopes` | 아니오 | 열람 가능한 `subject` 목록(쉼표 구분, 라벨당 `[a-z0-9_-]{1,32}`, 최대 20개). 예: `invite,company`. 형식 위반은 400 `INVALID_SCOPES` |
 | `X-Principal-Ts` | 서명 모드에서 필수 | 게이트웨이가 서명한 unix 초 단위 시각(허용 시차 기본 300초) |
 | `X-Principal-Signature` | 서명 모드에서 필수 | `hex(HMAC-SHA256(SAI_GATEWAY_HMAC_SECRET, "user|org|scopes|ts"))` |
 

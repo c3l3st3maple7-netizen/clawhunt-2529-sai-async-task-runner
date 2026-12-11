@@ -28,12 +28,20 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import time
 import uuid
 from dataclasses import dataclass
 
 from app import config
 from app.errors import ApiError
+
+# A subject scope is an opaque business label: lower-case ASCII, digits, dash and
+# underscore, at most 32 characters, at most 20 per principal.  Anything else is
+# rejected instead of being carried into the principal, so a caller cannot smuggle
+# structure (JSON, dots, wildcards, newlines) into anything that later consumes it.
+SCOPE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+MAX_SCOPES = 20
 
 
 @dataclass(frozen=True)
@@ -88,5 +96,26 @@ def from_headers(
     if secret is not None:
         _verify(secret, x_user_id, x_org_id, raw_scopes, x_principal_ts, x_principal_signature)
 
-    scopes = frozenset(part.strip() for part in raw_scopes.split(",") if part.strip())
-    return Principal(user_id=x_user_id, org_id=org_id, subject_scopes=scopes)
+    return Principal(user_id=x_user_id, org_id=org_id, subject_scopes=parse_scopes(raw_scopes))
+
+
+def parse_scopes(raw: str) -> frozenset[str]:
+    """Validate ``X-Subject-Scopes`` before it reaches the principal.
+
+    The header is treated as a comma-separated list of short opaque labels — it is
+    never parsed as JSON and never merged into a session object.  Unknown shapes
+    are refused with 400 rather than silently ignored.
+    """
+    if not raw:
+        return frozenset()
+    parts = [part.strip() for part in raw.split(",") if part.strip()]
+    if len(parts) > MAX_SCOPES:
+        raise ApiError(400, "INVALID_SCOPES", f"at most {MAX_SCOPES} subject scopes are allowed")
+    for part in parts:
+        if not SCOPE_PATTERN.match(part):
+            raise ApiError(
+                400,
+                "INVALID_SCOPES",
+                "a subject scope must be 1-32 lower-case letters, digits, '-' or '_'",
+            )
+    return frozenset(parts)

@@ -23,8 +23,9 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: postgres
-          # Throw-away container on a private Docker network: no password at all.
-          POSTGRES_HOST_AUTH_METHOD: trust
+          # Per-run value derived from the run id: SCRAM is really exercised and no
+          # fixed credential is stored in the repository or in Actions secrets.
+          POSTGRES_PASSWORD: run${{ github.run_id }}a${{ github.run_attempt }}
           POSTGRES_DB: sai
         ports:
           - 5432:5432
@@ -43,7 +44,7 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     env:
-      DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/sai
+      DATABASE_URL: postgresql+psycopg://postgres:run${{ github.run_id }}a${{ github.run_attempt }}@127.0.0.1:5432/sai
       REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - uses: actions/checkout@v4

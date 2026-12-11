@@ -6,7 +6,7 @@
 - 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
 - 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
 - 상태 머신: `queued → running → in_review | failed | cancelled`
-- 실측: pytest **68 passed**(실 PostgreSQL 16.4 + 실 Redis, 그중 7건은 DB 없이 도는 deadline 단위 테스트), vitest **11 passed**, ruff 0 / mypy 0
+- 실측: pytest **85 passed**(실 PostgreSQL 16.4 + 실 Redis, 그중 14건은 DB 없이 도는 deadline·IAM 단위 테스트), vitest **11 passed**, ruff 0 / mypy 0
 
 ## 1. 인수 기준 → 구현 → 테스트 매핑
 
@@ -125,7 +125,7 @@ sh scripts/test.sh
 DB 없이 돌릴 수 있는 계층(타임아웃 메커니즘 단위):
 
 ```sh
-python -m pytest tests/test_deadline_unit.py -q     # 7 passed, PostgreSQL 불필요
+python -m pytest tests/test_deadline_unit.py tests/test_iam.py -q   # 14 passed, PostgreSQL 불필요
 ```
 
 프론트엔드:
@@ -144,8 +144,11 @@ cd frontend && npx tsc --noEmit
 - 자격증명은 환경변수에서만 읽습니다. 저장소에는 DSN·비밀번호가 **하나도** 없습니다
   (`app/config.py`는 기본값 없이 환경변수를 요구하고, 누락되면 기동에 실패합니다).
   로컬 기동 스크립트는 실행할 때마다 **임의 비밀번호를 생성**해 git-ignore된 `.pgdata/dsn`에만 기록하고,
-  CI는 일회용 서비스 컨테이너를 trust 인증으로 띄워 워크플로우에 비밀값이 없습니다.
+  CI는 워크플로우 실행마다 달라지는 값(`${{ github.run_id }}`)을 서비스 컨테이너 비밀번호로 주입해
+  **실제 SCRAM 인증**을 통과시키며, 저장소에도 Actions 시크릿에도 고정 비밀값이 없습니다.
   `tests/test_privacy.py`가 `user:password@` 형태의 DSN과 주요 자격증명 패턴이 저장소에 없는지 검사합니다.
+- 신원 헤더는 그대로 믿지 않습니다: `X-Subject-Scopes`는 `[a-z0-9_-]{1,32}` 라벨 최대 20개만 허용하고(그 외 400 `INVALID_SCOPES`,
+  JSON·경로·와일드카드·개행 불가), Principal은 frozen dataclass라 요청 데이터와 합쳐지지 않습니다.
 - 앱 코드에는 외부로 데이터를 보내는 SDK/HTTP 클라이언트가 없습니다(PostgreSQL·Redis 외 외부 통신 없음, 같은 테스트가 import까지 검사).
 - 업로드 파일이 없는 단위라 SSRF·경로 조작 표면이 없고, 입력 크기는 `SAI_MAX_INPUT_BYTES`(기본 64KiB)로 제한합니다(413).
 - 모든 조회는 `org_id`로 스코프되며, 타 테넌트·타 사용자 접근은 404로 통일했습니다.

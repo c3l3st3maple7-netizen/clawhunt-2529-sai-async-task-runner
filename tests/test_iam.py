@@ -5,6 +5,7 @@ No database, no network — the trust boundary is verified on its own.
 
 from __future__ import annotations
 
+import dataclasses
 import time
 
 import pytest
@@ -72,6 +73,45 @@ def test_signed_mode_rejects_another_secret(monkeypatch: pytest.MonkeyPatch) -> 
     forged = iam.sign(b"attacker-secret", "kim", str(ORG), "invite,company", ts)
     with pytest.raises(ApiError):
         iam.from_headers("kim", str(ORG), "invite,company", ts, forged)
+
+
+@pytest.mark.parametrize(
+    "scopes",
+    [
+        "invite,../../etc/passwd",
+        '{"$ne": null}',
+        "invite,company;drop",
+        "INVITE",
+        "invite,comp*",
+        "a" * 33,
+    ],
+)
+def test_malformed_scopes_are_rejected(monkeypatch: pytest.MonkeyPatch, scopes: str) -> None:
+    monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
+    with pytest.raises(ApiError) as caught:
+        iam.from_headers("kim", str(ORG), scopes)
+    assert caught.value.status == 400
+    assert caught.value.code == "INVALID_SCOPES"
+
+
+def test_too_many_scopes_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
+    with pytest.raises(ApiError) as caught:
+        iam.from_headers("kim", str(ORG), ",".join(f"scope{i}" for i in range(21)))
+    assert caught.value.code == "INVALID_SCOPES"
+
+
+def test_scopes_are_deduplicated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
+    who = iam.from_headers("kim", str(ORG), "invite, invite ,company")
+    assert who.subject_scopes == frozenset({"invite", "company"})
+
+
+def test_principal_is_immutable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SAI_GATEWAY_HMAC_SECRET", raising=False)
+    who = iam.from_headers("kim", str(ORG), "invite")
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        who.user_id = "someone-else"  # type: ignore[misc]
 
 
 def test_org_header_is_validated_before_the_signature(monkeypatch: pytest.MonkeyPatch) -> None:

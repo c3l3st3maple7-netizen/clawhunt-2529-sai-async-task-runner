@@ -32,8 +32,8 @@ SIGALRM/스레드 두 경로가 실제로 호출을 **중단**시키는지, 예�
 python -m pytest tests/test_iam.py -q     # 7 passed, DB·Redis 불필요
 ```
 
-`SAI_GATEWAY_HMAC_SECRET`을 설정하면 게이트웨이가 서명한 principal만 통과합니다. 정상 서명/누락/위조/시차 초과를
-각각 검사합니다. 서명 모드로 띄우려면:
+`SAI_GATEWAY_HMAC_SECRET`을 설정하면 게이트웨이가 서명한 principal만 통과합니다. 정상 서명/누락/위조/시차 초과와
+`X-Subject-Scopes` 형식(라벨 규칙·개수·중복)을 각각 검사합니다. 서명 모드로 띄우려면:
 
 ```sh
 export SAI_GATEWAY_HMAC_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"

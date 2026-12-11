@@ -16,7 +16,7 @@ No new upgrade operations detected.
 All checks passed!
 
 == mypy
-Success: no issues found in 25 source files
+Success: no issues found in 26 source files
 
 == pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
 ============================= test session starts ==============================
@@ -26,18 +26,19 @@ configfile: pyproject.toml
 testpaths: tests
 plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 68 items
+collected 76 items
 
-tests/test_api.py ................                                       [ 23%]
-tests/test_concurrency.py ......                                         [ 32%]
-tests/test_deadline_unit.py .......                                      [ 42%]
-tests/test_enqueue.py ...........                                        [ 58%]
-tests/test_migrations.py ....                                            [ 64%]
-tests/test_privacy.py ......                                             [ 73%]
-tests/test_queue_redis.py .....                                          [ 80%]
+tests/test_api.py .................                                      [ 22%]
+tests/test_concurrency.py ......                                         [ 30%]
+tests/test_deadline_unit.py .......                                      [ 39%]
+tests/test_enqueue.py ...........                                        [ 53%]
+tests/test_iam.py .......                                                [ 63%]
+tests/test_migrations.py ....                                            [ 68%]
+tests/test_privacy.py ......                                             [ 76%]
+tests/test_queue_redis.py .....                                          [ 82%]
 tests/test_worker.py .............                                       [100%]
 
-============================= 68 passed in 50.04s ==============================
+============================= 76 passed in 49.36s ==============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -46,20 +47,20 @@ tsc: no type errors
 
  RUN  v3.2.4 <repo>/frontend
 
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 2ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 6ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 3ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 7ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > returns as soon as the task reaches in_review 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a failed task with its error code 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > reports UNKNOWN when a failed task carries no error code 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a cancelled task and reports progress on the way 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > keeps polling through a transient network error 1ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops when the caller aborts 0ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > honours custom interval and max polls 0ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > honours custom interval and max polls 1ms
  ✓ tests/pollSaiTask.test.ts > helpers > knows which statuses end the wait 0ms
  ✓ tests/pollSaiTask.test.ts > helpers > clamps progress into 0..100 0ms
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  11:33:44
-   Duration  707ms (transform 71ms, setup 0ms, collect 79ms, tests 13ms, environment 0ms, prepare 197ms)
+   Start at  11:43:05
+   Duration  779ms (transform 70ms, setup 0ms, collect 85ms, tests 14ms, environment 0ms, prepare 221ms)
 

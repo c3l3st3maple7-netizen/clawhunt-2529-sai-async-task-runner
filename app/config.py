@@ -1,17 +1,17 @@
 """Runtime configuration.
 
-Every value is read from the process environment; nothing that looks like a
-credential is stored in the repository.  The defaults below are local
-development placeholders for the QA database and a throw-away Redis instance.
+Nothing secret lives in the repository: DATABASE_URL, REDIS_URL and the
+gateway HMAC secret are read from the process environment, and a missing
+required value fails fast instead of falling back to a built-in default.
+Local development obtains its throw-away DSN from the scripts, which generate a
+random password per run and write it to a git-ignored file.
 """
 
 from __future__ import annotations
 
 import os
 
-_DEFAULTS: dict[str, str] = {
-    "DATABASE_URL": "postgresql+psycopg://postgres:sai_local_dev@127.0.0.1:55432/sai",
-    "REDIS_URL": "redis://127.0.0.1:55579/0",
+DEFAULTS: dict[str, str] = {
     "SAI_QUEUE_NAME": "sai",
     "SAI_MAX_CONCURRENCY_PER_ORG": "4",
     "SAI_TASK_DEADLINE_SECONDS": "180",
@@ -19,12 +19,23 @@ _DEFAULTS: dict[str, str] = {
     "SAI_REQUEUE_DELAY_SECONDS": "2",
     "SAI_MAX_INPUT_BYTES": "65536",
     "SAI_FAKE_LLM_DELAY_SECONDS": "0",
+    "SAI_PRINCIPAL_MAX_SKEW_SECONDS": "300",
 }
 
 
+class ConfigurationError(RuntimeError):
+    """A required environment variable is missing."""
+
+
 def get(name: str) -> str:
-    """Return the environment value, falling back to the documented default."""
-    return os.environ.get(name, _DEFAULTS[name])
+    """Return the environment value, falling back to a non-secret default."""
+    try:
+        return os.environ[name]
+    except KeyError:
+        try:
+            return DEFAULTS[name]
+        except KeyError as exc:
+            raise ConfigurationError(f"{name} must be set in the environment") from exc
 
 
 def database_url() -> str:
@@ -64,3 +75,19 @@ def max_input_bytes() -> int:
 
 def fake_llm_delay_seconds() -> float:
     return float(get("SAI_FAKE_LLM_DELAY_SECONDS"))
+
+
+def gateway_hmac_secret() -> bytes | None:
+    """Shared secret the API gateway signs principal headers with.
+
+    Unset means the pre-IAM header stub is active (integration only); see
+    app/iam.py and README section 10.
+    """
+    value = os.environ.get("SAI_GATEWAY_HMAC_SECRET")
+    if not value:
+        return None
+    return value.encode("utf-8")
+
+
+def principal_max_skew_seconds() -> int:
+    return int(get("SAI_PRINCIPAL_MAX_SKEW_SECONDS"))

@@ -117,8 +117,8 @@ sh scripts/test.sh        # PostgreSQL 16 + Redis 기동 → alembic upgrade/che
 CI(서비스 컨테이너가 이미 있는 환경)에서는 `DATABASE_URL`·`REDIS_URL`만 주고 스크립트가 로컬 기동을 건너뜁니다:
 
 ```sh
-export DATABASE_URL=postgresql+psycopg://postgres:…@127.0.0.1:5432/sai
-export REDIS_URL=redis://127.0.0.1:6379/0
+export DATABASE_URL="postgresql+psycopg://postgres@127.0.0.1:5432/sai"   # CI: ephemeral container, trust auth
+export REDIS_URL="redis://127.0.0.1:6379/0"
 sh scripts/test.sh
 ```
 
@@ -141,7 +141,11 @@ cd frontend && npx tsc --noEmit
 
 - 가상 데이터만 사용합니다: 테스트 픽스처의 회원사는 `虚构会员企业甲`처럼 가상임이 드러나는 이름이고, 실제 개인정보·연락처·
   이메일·고객사명은 저장소 어디에도 없습니다(`tests/test_privacy.py`가 정규식으로 검사).
-- 자격증명은 환경변수에서만 읽습니다. 저장소에 있는 유일한 DSN 형태 문자열은 로컬 QA용 자리표시口令이며 실제 비밀값이 아닙니다.
+- 자격증명은 환경변수에서만 읽습니다. 저장소에는 DSN·비밀번호가 **하나도** 없습니다
+  (`app/config.py`는 기본값 없이 환경변수를 요구하고, 누락되면 기동에 실패합니다).
+  로컬 기동 스크립트는 실행할 때마다 **임의 비밀번호를 생성**해 git-ignore된 `.pgdata/dsn`에만 기록하고,
+  CI는 일회용 서비스 컨테이너를 trust 인증으로 띄워 워크플로우에 비밀값이 없습니다.
+  `tests/test_privacy.py`가 `user:password@` 형태의 DSN과 주요 자격증명 패턴이 저장소에 없는지 검사합니다.
 - 앱 코드에는 외부로 데이터를 보내는 SDK/HTTP 클라이언트가 없습니다(PostgreSQL·Redis 외 외부 통신 없음, 같은 테스트가 import까지 검사).
 - 업로드 파일이 없는 단위라 SSRF·경로 조작 표면이 없고, 입력 크기는 `SAI_MAX_INPUT_BYTES`(기본 64KiB)로 제한합니다(413).
 - 모든 조회는 `org_id`로 스코프되며, 타 테넌트·타 사용자 접근은 404로 통일했습니다.
@@ -151,7 +155,7 @@ cd frontend && npx tsc --noEmit
 
 | 의존 | 현재 | 교체 방법 |
 | --- | --- | --- |
-| S2-IAM(신원·역할·데이터 범위) | `app/iam.py::from_headers` 헤더 스텁 | 게이트웨이 principal을 `Principal`로 바꿔 주입. 나머지 코드는 헤더를 직접 읽지 않음 |
+| S2-IAM(신원·역할·데이터 범위) | `app/iam.py::from_headers`. `SAI_GATEWAY_HMAC_SECRET`이 설정되면 게이트웨이가 서명한 principal을 **검증**하고(`X-Principal-Ts` + `X-Principal-Signature`, HMAC-SHA256 of user/org/scopes/ts, 허용 시차 기본 300초), 없으면 통합 전용 헤더 스텁으로 동작하며 기동 시 경고를 남깁니다 | 게이트웨이 principal을 `Principal`로 바꿔 주입. 나머지 코드는 헤더를 직접 읽지 않음 |
 | LLM 게이트웨이 | `app/llm.py::FakeLLM`(오프라인·결정적) | `LLMClient` 구현체를 내부 모델 게이트웨이 호출로 교체(SDK 추가 없이 HTTP 포트 유지) |
 | 작업 유형 | `app/handlers.py::HANDLERS` 3종(`invite_draft`, `company_brief`, `match_suggest`) | 등록만 하면 `task_type` 검증·디스패치·진행률이 그대로 적용 |
 | 프론트 조회 API | `pollSaiTask(taskId, fetchTask)` | `GET /api/sai/tasks/{id}`를 호출하는 `fetchTask`만 주입 |

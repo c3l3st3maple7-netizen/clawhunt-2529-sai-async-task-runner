@@ -26,6 +26,21 @@ python -m pytest tests/test_deadline_unit.py -q   # 7 passed, DB·Redis·네트�
 SIGALRM/스레드 두 경로가 실제로 호출을 **중단**시키는지, 예산 내 호출은 값을 그대로 돌려주는지,
 다른 예외를 삼키지 않는지 확인합니다.
 
+## 1.6. 신원 검증 경계도 오프라인으로
+
+```sh
+python -m pytest tests/test_iam.py -q     # 7 passed, DB·Redis 불필요
+```
+
+`SAI_GATEWAY_HMAC_SECRET`을 설정하면 게이트웨이가 서명한 principal만 통과합니다. 정상 서명/누락/위조/시차 초과를
+각각 검사합니다. 서명 모드로 띄우려면:
+
+```sh
+export SAI_GATEWAY_HMAC_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+python -m uvicorn app.main:app --port 8099
+# 호출 측은 ts 와 signature = hex(HMAC-SHA256(secret, "user|org|scopes|ts")) 를 함께 보냅니다
+```
+
 ## 2. 모델 스텁 계층 — DB는 필요, LLM은 불필요
 
 `FakeLLM`이 기본값이라 외부 모델 호출이 없습니다. 타임아웃 실험은 코드 수정 없이 환경변수만으로:

@@ -19,11 +19,29 @@ from sqlalchemy.orm import Session
 
 ROOT = Path(__file__).resolve().parents[1]
 
-os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://postgres:sai_local_dev@127.0.0.1:55432/sai")
-os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:55579/0")
+# No DSN literal lives in the repository: a test run takes it from the
+# environment (CI service containers) or from the file scripts/pg_start.sh
+# writes with a freshly generated password.
+DSN_FILES = {"DATABASE_URL": ".pgdata/dsn", "REDIS_URL": ".redis-data/dsn"}
+
+
+def require_dsn(name: str) -> str:
+    value = os.environ.get(name)
+    if value:
+        return value
+    candidate = ROOT / DSN_FILES[name]
+    if candidate.exists():
+        value = candidate.read_text(encoding="utf-8").strip()
+        os.environ[name] = value
+        return value
+    raise RuntimeError(
+        f"{name} is not set and {DSN_FILES[name]} does not exist; "
+        "run `sh scripts/test.sh` (it starts PostgreSQL 16 and Redis) or export the two URLs"
+    )
+
+
 os.environ.setdefault("SAI_FAKE_LLM_DELAY_SECONDS", "0")
 
-from app import config  # noqa: E402
 from app.db import reset_engine  # noqa: E402
 from app.queueing import InMemoryQueue  # noqa: E402
 
@@ -45,6 +63,7 @@ def alembic_config() -> Config:
 
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
+    require_dsn("DATABASE_URL")
     # Start from an empty schema so the migration itself is exercised.
     bootstrap = create_engine(os.environ["DATABASE_URL"])
     with bootstrap.begin() as conn:
@@ -77,6 +96,7 @@ def queue() -> InMemoryQueue:
 def redis_connection():
     import redis
 
+    require_dsn("REDIS_URL")
     client = redis.Redis.from_url(os.environ["REDIS_URL"])
     client.flushdb()
     yield client
@@ -104,5 +124,4 @@ def settings_snapshot() -> Iterator[None]:
             os.environ[key] = value
 
 
-def build_config() -> str:
-    return config.database_url()
+

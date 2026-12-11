@@ -28,6 +28,7 @@ def repository_files() -> list[Path]:
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@(?!(?:127\.0\.0\.1|localhost)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 KR_PHONE = re.compile(r"\b01[016789][-. ]?\d{3,4}[-. ]?\d{4}\b")
 CN_PHONE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
+DSN_WITH_PASSWORD = re.compile(r"[a-z0-9+]+://[^\s:@/`]+:[^\s@`]+@")
 SECRET_SHAPES = re.compile(r"(ghp_[A-Za-z0-9]{20,}|cph_[A-Za-z0-9]{10,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)")
 
 
@@ -46,7 +47,9 @@ def test_no_credential_shapes_in_the_repository() -> None:
     for path in repository_files():
         text = path.read_text(encoding="utf-8", errors="ignore")
         if SECRET_SHAPES.search(text):
-            offenders.append(str(path.relative_to(ROOT)))
+            offenders.append(f"secret:{path.relative_to(ROOT)}")
+        if DSN_WITH_PASSWORD.search(text):
+            offenders.append(f"dsn-with-password:{path.relative_to(ROOT)}")
     assert offenders == [], offenders
 
 

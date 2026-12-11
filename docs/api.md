@@ -13,6 +13,13 @@
 | `X-User-Id` | 예 | 호출자. 없으면 401 `UNAUTHENTICATED` |
 | `X-Org-Id` | 예 | 테넌트 UUID. 없으면 400 `ORG_REQUIRED`, 형식 오류면 400 `ORG_INVALID` |
 | `X-Subject-Scopes` | 아니오 | 열람 가능한 `subject` 목록(쉼표 구분). 예: `invite,company` |
+| `X-Principal-Ts` | 서명 모드에서 필수 | 게이트웨이가 서명한 unix 초 단위 시각(허용 시차 기본 300초) |
+| `X-Principal-Signature` | 서명 모드에서 필수 | `hex(HMAC-SHA256(SAI_GATEWAY_HMAC_SECRET, "user|org|scopes|ts"))` |
+
+`SAI_GATEWAY_HMAC_SECRET`이 설정되지 않은 환경은 S2-IAM 연동 전 스텁 모드로, 세 헤더를 그대로 신뢰합니다
+(기동 시 경고 로그). 서명이 필요한 환경에서는 누락·만료·위조 서명 모두 401(`SIGNATURE_REQUIRED` /
+`SIGNATURE_STALE` / `SIGNATURE_INVALID`)입니다. 직접 호출할 수 있는 클라이언트가 헤더만으로 자기 신원을
+만들 수 없게 하는 경계입니다.
 
 ## POST /api/sai/tasks
 

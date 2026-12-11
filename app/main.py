@@ -12,6 +12,7 @@ Endpoints (all under the gateway prefix /api/sai):
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Annotated, Any
 
@@ -45,13 +46,32 @@ def principal(
     x_user_id: Annotated[str | None, Header()] = None,
     x_org_id: Annotated[str | None, Header()] = None,
     x_subject_scopes: Annotated[str | None, Header()] = None,
+    x_principal_ts: Annotated[str | None, Header()] = None,
+    x_principal_signature: Annotated[str | None, Header()] = None,
 ) -> Principal:
-    return from_headers(x_user_id, x_org_id, x_subject_scopes)
+    return from_headers(
+        x_user_id,
+        x_org_id,
+        x_subject_scopes,
+        x_principal_ts,
+        x_principal_signature,
+    )
 
 
 def create_app(queue: TaskQueue | None = None) -> FastAPI:
     app = FastAPI(title="SAI async tasks", version=__version__)
-    app.state.queue = queue if queue is not None else default_queue()
+    if config.gateway_hmac_secret() is None:
+        logging.getLogger("sai.api").warning(
+            "SAI_GATEWAY_HMAC_SECRET is not set: principal headers are trusted as-is "
+            "(integration stub only — set the secret before any shared deployment)"
+        )
+    app.state.queue = queue
+
+    def task_queue() -> TaskQueue:
+        # Created on first use so importing the app does not require REDIS_URL.
+        if app.state.queue is None:
+            app.state.queue = default_queue()
+        return app.state.queue
 
     @app.exception_handler(ApiError)
     async def _api_error(_request: Request, exc: ApiError) -> Response:
@@ -63,8 +83,6 @@ def create_app(queue: TaskQueue | None = None) -> FastAPI:
     @app.exception_handler(Exception)
     async def _unexpected(_request: Request, exc: Exception) -> Response:
         # Never leak a traceback or a driver message to the client.
-        import logging
-
         logging.getLogger("sai.api").exception("unhandled error", exc_info=exc)
         return JSONResponse(
             status_code=500,
@@ -84,7 +102,7 @@ def create_app(queue: TaskQueue | None = None) -> FastAPI:
     ) -> EnqueueOut:
         task, created = service.submit(
             session,
-            app.state.queue,
+            task_queue(),
             org_id=who.org_id,
             task_type=body.task_type,
             subject=body.subject,
@@ -127,7 +145,7 @@ def create_app(queue: TaskQueue | None = None) -> FastAPI:
     ) -> dict[str, object]:
         task = service.get_owned(session, who, task_id)
         service.retry(session, task, actor=who.user_id)
-        app.state.queue.push(str(task.id))
+        task_queue().push(str(task.id))
         return service.task_view(task)
 
     @app.post("/api/sai/tasks/{task_id}/cancel")

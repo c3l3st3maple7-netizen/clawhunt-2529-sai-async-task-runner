@@ -193,6 +193,25 @@ def test_unexpected_errors_do_not_leak_internals(client: TestClient, monkeypatch
     assert "/srv/secret" not in response.text
 
 
+def test_signed_principal_is_enforced_when_the_secret_is_configured(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time as time_module
+
+    from app import iam
+
+    secret = "api-test-shared-secret"
+    monkeypatch.setenv("SAI_GATEWAY_HMAC_SECRET", secret)
+    unsigned = client.post("/api/sai/tasks", json=BODY, headers=KIM)
+    assert unsigned.status_code == 401
+    assert unsigned.json()["error"]["code"] == "SIGNATURE_REQUIRED"
+
+    ts = str(int(time_module.time()))
+    signature = iam.sign(secret.encode(), "kim", str(ORG), "", ts)
+    signed = {**KIM, "X-Principal-Ts": ts, "X-Principal-Signature": signature}
+    assert client.post("/api/sai/tasks", json=BODY, headers=signed).status_code == 202
+
+
 def test_healthz(client: TestClient) -> None:
     response = client.get("/healthz")
     assert response.status_code == 200

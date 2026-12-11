@@ -20,7 +20,9 @@ PG_LIB=${PG_LIB:-$(dirname "$PG_BIN")/lib}
 PORT=${PG_PORT:-55432}
 DB=${PG_DB:-sai}
 USER_=${PG_USER:-postgres}
-PASS=${PG_PASSWORD:-sai_local_dev}
+# No password is stored in the repository: a random one is generated per run and
+# only the git-ignored .pgdata/dsn records it.
+PASS=${PG_PASSWORD:-$(python3 -c "import secrets; print(secrets.token_hex(16))")}
 BASE=${PG_BASE:-$PWD/.pgdata}
 DATA=${PG_DATA:-$BASE/data}
 TEMPLATE=${PG_TEMPLATE:-../.pgt/data}
@@ -47,13 +49,13 @@ rm -f "$DATA/postmaster.pid"
 # Local socket connections are trusted (`local ... trust`), which lets the script
 # set the TCP password without knowing the previous one.  No psql binary is
 # assumed: psycopg is already a project dependency.
-python3 - "$BASE/sock" "$PORT" "$USER_" "$PASS" "$DB" <<'PY'
+python3 - "$BASE/sock" "$PORT" "$USER_" "$PASS" "$DB" "$BASE/dsn" <<'PY'
 import sys
 
 import psycopg
 from psycopg import sql
 
-sock_dir, port, user, password, db = sys.argv[1:6]
+sock_dir, port, user, password, db, dsn_path = sys.argv[1:7]
 with psycopg.connect(host=sock_dir, port=int(port), user=user, dbname="postgres", autocommit=True) as conn:
     conn.execute(sql.SQL("ALTER USER {} PASSWORD {}").format(sql.Identifier(user), sql.Literal(password)))
     exists = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db,)).fetchone()
@@ -61,5 +63,8 @@ with psycopg.connect(host=sock_dir, port=int(port), user=user, dbname="postgres"
         conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(db)))
 with psycopg.connect(host="127.0.0.1", port=int(port), user=user, password=password, dbname=db) as conn:
     print(conn.execute("SELECT version()").fetchone()[0])
+
+# The DSN (the only place the generated password is written) goes to a git-ignored file.
+with open(dsn_path, "w", encoding="utf-8") as handle:
+    handle.write("postgresql+psycopg://" + user + ":" + password + "@127.0.0.1:" + str(port) + "/" + db)
 PY
-printf 'postgresql+psycopg://%s:%s@127.0.0.1:%s/%s' "$USER_" "$PASS" "$PORT" "$DB" > "$BASE/dsn"

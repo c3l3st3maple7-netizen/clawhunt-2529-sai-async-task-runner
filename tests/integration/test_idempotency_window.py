@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import insert, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -42,9 +42,9 @@ def test_index_predicate_covers_exactly_the_active_statuses(session: Session) ->
 
 
 def test_two_active_rows_for_one_input_are_rejected_by_the_database(session: Session) -> None:
-    def insert(status: str) -> None:
+    def insert_row(status: str) -> None:
         session.execute(
-            SaiTask.__table__.insert().values(
+            insert(SaiTask).values(
                 id=uuid.uuid4(),
                 org_id=ORG,
                 task_type="invite_draft",
@@ -62,10 +62,10 @@ def test_two_active_rows_for_one_input_are_rejected_by_the_database(session: Ses
         )
         session.commit()
 
-    insert("queued")
+    insert_row("queued")
     for status in ("running", "in_review"):
         with pytest.raises(IntegrityError):
-            insert(status)
+            insert_row(status)
         session.rollback()
 
 

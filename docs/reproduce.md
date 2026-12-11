@@ -17,6 +17,15 @@ cd frontend && npx vitest run && npx tsc --noEmit
 
 `pollSaiTask`의 90회 상한·2초 간격·타임아웃 문구·실패/취소/중단/일시오류 처리를 실제 타이머 없이 검증합니다.
 
+## 1.5. 타임아웃 메커니즘만 오프라인으로
+
+```sh
+python -m pytest tests/test_deadline_unit.py -q   # 7 passed, DB·Redis·네트워크 불필요
+```
+
+SIGALRM/스레드 두 경로가 실제로 호출을 **중단**시키는지, 예산 내 호출은 값을 그대로 돌려주는지,
+다른 예외를 삼키지 않는지 확인합니다.
+
 ## 2. 모델 스텁 계층 — DB는 필요, LLM은 불필요
 
 `FakeLLM`이 기본값이라 외부 모델 호출이 없습니다. 타임아웃 실험은 코드 수정 없이 환경변수만으로:

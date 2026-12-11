@@ -6,7 +6,7 @@
 - 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
 - 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
 - 상태 머신: `queued → running → in_review | failed | cancelled`
-- 실측: pytest **61 passed**(실 PostgreSQL 16.4 + 실 Redis), vitest **11 passed**, ruff 0 / mypy 0
+- 실측: pytest **68 passed**(실 PostgreSQL 16.4 + 실 Redis, 그중 7건은 DB 없이 도는 deadline 단위 테스트), vitest **11 passed**, ruff 0 / mypy 0
 
 ## 1. 인수 기준 → 구현 → 테스트 매핑
 
@@ -119,6 +119,12 @@ CI(서비스 컨테이너가 이미 있는 환경)에서는 `DATABASE_URL`·`RED
 export DATABASE_URL=postgresql+psycopg://postgres:…@127.0.0.1:5432/sai
 export REDIS_URL=redis://127.0.0.1:6379/0
 sh scripts/test.sh
+```
+
+DB 없이 돌릴 수 있는 계층(타임아웃 메커니즘 단위):
+
+```sh
+python -m pytest tests/test_deadline_unit.py -q     # 7 passed, PostgreSQL 불필요
 ```
 
 프론트엔드:

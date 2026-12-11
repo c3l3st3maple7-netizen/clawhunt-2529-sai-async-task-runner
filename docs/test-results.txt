@@ -16,7 +16,7 @@ No new upgrade operations detected.
 All checks passed!
 
 == mypy
-Success: no issues found in 24 source files
+Success: no issues found in 25 source files
 
 == pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
 ============================= test session starts ==============================
@@ -26,17 +26,18 @@ configfile: pyproject.toml
 testpaths: tests
 plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 61 items
+collected 68 items
 
-tests/test_api.py ................                                       [ 26%]
-tests/test_concurrency.py ......                                         [ 36%]
-tests/test_enqueue.py ...........                                        [ 54%]
-tests/test_migrations.py ....                                            [ 60%]
-tests/test_privacy.py ......                                             [ 70%]
-tests/test_queue_redis.py .....                                          [ 78%]
+tests/test_api.py ................                                       [ 23%]
+tests/test_concurrency.py ......                                         [ 32%]
+tests/test_deadline_unit.py .......                                      [ 42%]
+tests/test_enqueue.py ...........                                        [ 58%]
+tests/test_migrations.py ....                                            [ 64%]
+tests/test_privacy.py ......                                             [ 73%]
+tests/test_queue_redis.py .....                                          [ 80%]
 tests/test_worker.py .............                                       [100%]
 
-============================= 61 passed in 46.52s ==============================
+============================= 68 passed in 50.35s ==============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -59,6 +60,6 @@ tsc: no type errors
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  10:52:59
-   Duration  555ms (transform 59ms, setup 0ms, collect 55ms, tests 10ms, environment 0ms, prepare 142ms)
+   Start at  11:03:50
+   Duration  621ms (transform 66ms, setup 0ms, collect 73ms, tests 10ms, environment 0ms, prepare 194ms)
 

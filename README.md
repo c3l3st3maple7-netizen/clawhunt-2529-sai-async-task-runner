@@ -101,7 +101,9 @@ POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
 `sai_task`, `sai_task_event` 두 테이블. 공통 규칙대로 `id(UUID)`, `org_id`, `site_id`, `created_at`, `created_by`,
 `updated_at`, `deleted_at`(소프트 삭제)을 갖고, 금액 필드는 이 단위 범위에 없습니다.
 
-- `uq_sai_task_active_input`: `(org_id, input_hash)` 부분 유니크 인덱스(활성 상태에서만)
+- `uq_sai_task_active_input`: `(org_id, input_hash)` 부분 유니크 인덱스(활성 상태에서만). 이 창은 스펙이 정한
+  `queued/running/in_review` 그대로이며, 인덱스 술어가 `app/rules.ACTIVE_STATUSES`와 정확히 일치하는지·중복 활성행이
+  DB에서 거부되는지·완료된 작업은 다음 인큐를 막지 않는지를 `tests/integration/test_idempotency_window.py`가 고정합니다(상태를 추가하면 CI가 실패).
 - CHECK: `status` 허용값, `progress BETWEEN 0 AND 100`, `attempts >= 0`, `review_level IN ('L1','L2','L3')`
 - `sai_task_event`는 감사용 append-only 로그라 공통 컬럼 중 `id/org_id/created_at/created_by`만 가집니다(수정·삭제가 없는 테이블).
 - 스키마는 **Alembic 단일 경로**로만 만듭니다(`create_all` 없음). `migrations/versions/0001_sai_task.py`가 초기 리비전이며,

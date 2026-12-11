@@ -16,7 +16,8 @@ No new upgrade operations detected.
 All checks passed!
 
 == mypy
-Success: no issues found in 33 source files
+tests/integration/test_idempotency_window.py:47: error: "FromClause[ReadOnlyColumnCollection[str, KeyedColumnElement[Any]]]" has no attribute "insert"  [attr-defined]
+Found 1 error in 1 file (checked 34 source files)
 
 == pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
 ============================= test session starts ==============================
@@ -26,21 +27,22 @@ configfile: pyproject.toml
 testpaths: tests
 plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 103 items
+collected 107 items
 
-tests/integration/test_api.py ..................                         [ 17%]
-tests/integration/test_concurrency.py ......                             [ 23%]
-tests/integration/test_enqueue.py ...........                            [ 33%]
-tests/integration/test_migrations.py ....                                [ 37%]
-tests/integration/test_privacy.py ......                                 [ 43%]
-tests/integration/test_queue_redis.py .....                              [ 48%]
-tests/integration/test_worker.py .............                           [ 61%]
-tests/integration/test_worker_fork.py ...                                [ 64%]
-tests/offline/test_deadline.py .......                                   [ 70%]
-tests/offline/test_flow.py ...........                                   [ 81%]
+tests/integration/test_api.py ..................                         [ 16%]
+tests/integration/test_concurrency.py ......                             [ 22%]
+tests/integration/test_enqueue.py ...........                            [ 32%]
+tests/integration/test_idempotency_window.py ....                        [ 36%]
+tests/integration/test_migrations.py ....                                [ 40%]
+tests/integration/test_privacy.py ......                                 [ 45%]
+tests/integration/test_queue_redis.py .....                              [ 50%]
+tests/integration/test_worker.py .............                           [ 62%]
+tests/integration/test_worker_fork.py ...                                [ 65%]
+tests/offline/test_deadline.py .......                                   [ 71%]
+tests/offline/test_flow.py ...........                                   [ 82%]
 tests/offline/test_iam.py ...................                            [100%]
 
-============================= 103 passed in 52.44s =============================
+============================= 107 passed in 56.03s =============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -50,7 +52,7 @@ tsc: no type errors
  RUN  v3.2.4 <repo>/frontend
 
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 2ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 5ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 4ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > returns as soon as the task reaches in_review 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a failed task with its error code 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > reports UNKNOWN when a failed task carries no error code 0ms
@@ -63,6 +65,6 @@ tsc: no type errors
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  12:41:57
-   Duration  648ms (transform 71ms, setup 0ms, collect 68ms, tests 12ms, environment 0ms, prepare 197ms)
+   Start at  12:54:02
+   Duration  584ms (transform 55ms, setup 0ms, collect 54ms, tests 11ms, environment 0ms, prepare 163ms)
 

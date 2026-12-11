@@ -61,9 +61,14 @@ def principal(
 def create_app(queue: TaskQueue | None = None) -> FastAPI:
     app = FastAPI(title="SAI async tasks", version=__version__)
     if config.gateway_hmac_secret() is None:
+        if not config.allow_unsigned_principal():
+            raise RuntimeError(
+                "SAI_GATEWAY_HMAC_SECRET is not set and SAI_ALLOW_UNSIGNED_PRINCIPAL is not enabled: "
+                "the API refuses to start without a way to verify principals"
+            )
         logging.getLogger("sai.api").warning(
-            "SAI_GATEWAY_HMAC_SECRET is not set: principal headers are trusted as-is "
-            "(integration stub only — set the secret before any shared deployment)"
+            "unsigned principal stub enabled explicitly (SAI_ALLOW_UNSIGNED_PRINCIPAL): "
+            "headers are trusted as-is, integration only"
         )
     app.state.queue = queue
 

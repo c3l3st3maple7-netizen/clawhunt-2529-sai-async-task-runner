@@ -25,7 +25,7 @@ sh scripts/offline.sh
 
 두 부분입니다.
 
-1. `python -m pytest tests/offline -q` — 34건. `app/rules.py`의 순수 결정 함수(입력 해시·활성 창·org 상한·재시도 상한·
+1. `python -m pytest tests/offline -q` — 37건. `app/rules.py`의 순수 결정 함수(입력 해시·활성 창·org 상한·재시도 상한·
    취소 우선), `app/deadline.py`의 SIGALRM/스레드 타임아웃, `app/iam.py`의 서명·스코프 검증,
    그리고 `app/offline_flow.py`(인메모리 흐름)가 같은 결정 함수로 인큐→실행→타임아웃→재시도→상한을 재현합니다.
 2. `python scripts/offline_demo.py` — 같은 흐름을 사람이 읽는 표로 출력합니다(실행 0.05초, 15/15 PASS).
@@ -75,7 +75,7 @@ python -m pytest tests/integration/test_worker.py -q
 
 `failed` + `error_code=TIMEOUT`, `attempts=1`, `finished_at` 기록까지 단정합니다.
 
-## 3. 실 인프라 계층 — 실제 PostgreSQL 16 + 실제 Redis (integration 62건)
+## 3. 실 인프라 계층 — 실제 PostgreSQL 16 + 실제 Redis (integration 65건)
 
 ```sh
 sh scripts/test.sh

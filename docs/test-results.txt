@@ -16,7 +16,7 @@ No new upgrade operations detected.
 All checks passed!
 
 == mypy
-Success: no issues found in 32 source files
+Success: no issues found in 33 source files
 
 == pytest -v (real PostgreSQL 16 + real Redis; migrations run by tests/conftest.py)
 ============================= test session starts ==============================
@@ -26,20 +26,21 @@ configfile: pyproject.toml
 testpaths: tests
 plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 96 items
+collected 102 items
 
-tests/integration/test_api.py .................                          [ 17%]
-tests/integration/test_concurrency.py ......                             [ 23%]
-tests/integration/test_enqueue.py ...........                            [ 35%]
-tests/integration/test_migrations.py ....                                [ 39%]
-tests/integration/test_privacy.py ......                                 [ 45%]
-tests/integration/test_queue_redis.py .....                              [ 51%]
-tests/integration/test_worker.py .............                           [ 64%]
-tests/offline/test_deadline.py .......                                   [ 71%]
-tests/offline/test_flow.py ...........                                   [ 83%]
-tests/offline/test_iam.py ................                               [100%]
+tests/integration/test_api.py .................                          [ 16%]
+tests/integration/test_concurrency.py ......                             [ 22%]
+tests/integration/test_enqueue.py ...........                            [ 33%]
+tests/integration/test_migrations.py ....                                [ 37%]
+tests/integration/test_privacy.py ......                                 [ 43%]
+tests/integration/test_queue_redis.py .....                              [ 48%]
+tests/integration/test_worker.py .............                           [ 60%]
+tests/integration/test_worker_fork.py ...                                [ 63%]
+tests/offline/test_deadline.py .......                                   [ 70%]
+tests/offline/test_flow.py ...........                                   [ 81%]
+tests/offline/test_iam.py ...................                            [100%]
 
-============================= 96 passed in 50.75s ==============================
+============================= 102 passed in 54.16s =============================
 
 == frontend: tsc --noEmit
 tsc: no type errors
@@ -49,7 +50,7 @@ tsc: no type errors
  RUN  v3.2.4 <repo>/frontend
 
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 2ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 4ms
+ ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 10ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > returns as soon as the task reaches in_review 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a failed task with its error code 0ms
  ✓ tests/pollSaiTask.test.ts > pollSaiTask > reports UNKNOWN when a failed task carries no error code 0ms
@@ -62,6 +63,6 @@ tsc: no type errors
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  12:18:10
-   Duration  561ms (transform 53ms, setup 0ms, collect 59ms, tests 10ms, environment 0ms, prepare 164ms)
+   Start at  12:25:25
+   Duration  671ms (transform 66ms, setup 0ms, collect 64ms, tests 17ms, environment 0ms, prepare 183ms)
 

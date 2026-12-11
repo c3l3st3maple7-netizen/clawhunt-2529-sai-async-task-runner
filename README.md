@@ -6,7 +6,7 @@
 - 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
 - 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
 - 상태 머신: `queued → running → in_review | failed | cancelled`
-- 실측: pytest **96 passed** — 그중 **34건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 62건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
+- 실측: pytest **102 passed** — 그중 **37건은 PostgreSQL·Redis·네트워크 없이** 도는 offline 계층(`scripts/offline.sh`), 65건은 실 PostgreSQL 16.4 + 실 Redis 통합 계층. vitest **11 passed**, ruff 0 / mypy 0
 
 ## 1. 인수 기준 → 구현 → 테스트 매핑
 
@@ -61,7 +61,7 @@ POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
 | 규칙 | 구현 |
 | --- | --- |
 | org별 동시 실행 상한 `SAI_MAX_CONCURRENCY_PER_ORG`(기본 4) | `_claim`에서 작업 행 `FOR UPDATE` → `pg_advisory_xact_lock(org)` → `status='running'` 개수 확인. 락 순서를 고정해 교착 없이 **정확히** 상한을 지킴. 초과 시 `enqueue_in(2초)`로 큐에 남김 |
-| 단일 작업 180초 | `SAI_TASK_DEADLINE_SECONDS`. 워커 메인스레드에서는 `SIGALRM`으로 **호출을 중단**시키고(대기하지 않음), 그 외에는 스레드 타임아웃으로 표시 후 결과 폐기 |
+| 단일 작업 180초 | `SAI_TASK_DEADLINE_SECONDS`. RQ 기본 `Worker`는 **잡마다 자식 프로세스로 fork**하고 잡 함수는 그 자식의 **메인 스레드**에서 돌기 때문에 `SIGALRM/setitimer`로 진행 중인 호출을 **중단**시킵니다(끝날 때까지 기다리지 않음, `tests/integration/test_worker_fork.py`가 실제 포크 워커로 검증). 잡이 다른 스레드에서 도는 환경(예: `SimpleWorker`를 스레드에서)에서는 자동으로 스레드 타임아웃으로 폴백해 상태만 종결하고 결과를 폐기합니다. |
 | attempts 상한 3 | `service.retry`가 `attempts >= 3`이면 409 `ATTEMPTS_EXHAUSTED`. 성공·실패·취소 어느 쪽이든 실행 1회 = attempts 1 |
 | 취소 | `queued`/`running`만 409 없이 `cancelled`, 그 외는 409 `NOT_CANCELLABLE` |
 | 재시도 충돌 | 같은 입력의 활성 작업이 있는데 과거 작업을 재시도하면 409 `ACTIVE_TASK_EXISTS`(유니크 인덱스 위반을 도메인 오류로 변환) |
@@ -126,8 +126,8 @@ sh scripts/test.sh
 
 | 계층 | 무엇을 검증 | 필요한 것 | 명령 |
 | --- | --- | --- | --- |
-| **offline** (34, `tests/offline/`) | 대기열 규칙(멱등·동시성 상한·재시도 상한·취소 우선)·타임아웃 메커니즘·신원 서명 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
-| **integration** (62, `tests/integration/`) | 실제 PostgreSQL 16 스키마/마이그레이션, 실제 Redis+RQ, HTTP API, 동시성 락 | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
+| **offline** (37, `tests/offline/`) | 대기열 규칙(멱등·동시성 상한·재시도 상한·취소 우선)·타임아웃 메커니즘·신원 서명 검증 | Python 3.11+ 만 | `sh scripts/offline.sh` (= `pytest tests/offline` + 결정적 데모) |
+| **integration** (65, `tests/integration/`) | 실제 PostgreSQL 16 스키마/마이그레이션, 실제 Redis+RQ(포크 워커 포함), HTTP API, 동시성 락 | PostgreSQL 16, Redis 6+ | `sh scripts/test.sh` |
 | **frontend** (11, `frontend/tests/`) | `pollSaiTask` 90회 상한·2초 간격·중단 | Node 20+ | `cd frontend && npm ci && npm test` |
 
 인프라 없이 코어 로직을 먼저 확인하는 결정적 데모(같은 `app/rules.py` 결정 함수를 사용):
@@ -166,7 +166,7 @@ cd frontend && npx tsc --noEmit
 
 | 의존 | 현재 | 교체 방법 |
 | --- | --- | --- |
-| S2-IAM(신원·역할·데이터 범위) | `app/iam.py::from_headers`. `SAI_GATEWAY_HMAC_SECRET`이 설정되면 게이트웨이가 서명한 principal을 **검증**하고(`X-Principal-Ts` + `X-Principal-Signature`, HMAC-SHA256 of user/org/scopes/ts, 허용 시차 기본 300초), 없으면 통합 전용 헤더 스텁으로 동작하며 기동 시 경고를 남깁니다 | 게이트웨이 principal을 `Principal`로 바꿔 주입. 나머지 코드는 헤더를 직접 읽지 않음 |
+| S2-IAM(신원·역할·데이터 범위) | `app/iam.py::from_headers`. `SAI_GATEWAY_HMAC_SECRET`이 설정되면 게이트웨이가 서명한 principal을 **검증**합니다(`X-Principal-Ts` + `X-Principal-Signature`, HMAC-SHA256 of user/org/scopes/ts, 허용 시차 기본 300초). 키가 없으면 **기동을 거부**하고, 통합용 헤더 스텁은 `SAI_ALLOW_UNSIGNED_PRINCIPAL=true`를 **명시적으로 켠 경우에만** 동작합니다(기본값 없음) | 게이트웨이 principal을 `Principal`로 바꿔 주입. 나머지 코드는 헤더를 직접 읽지 않음 |
 | LLM 게이트웨이 | `app/llm.py::FakeLLM`(오프라인·결정적) | `LLMClient` 구현체를 내부 모델 게이트웨이 호출로 교체(SDK 추가 없이 HTTP 포트 유지) |
 | 작업 유형 | `app/handlers.py::HANDLERS` 3종(`invite_draft`, `company_brief`, `match_suggest`) | 등록만 하면 `task_type` 검증·디스패치·진행률이 그대로 적용 |
 | 프론트 조회 API | `pollSaiTask(taskId, fetchTask)` | `GET /api/sai/tasks/{id}`를 호출하는 `fetchTask`만 주입 |
@@ -200,8 +200,8 @@ app/
   offline_flow.py  인프라 없는 인메모리 흐름(데모·offline 테스트가 사용)
 migrations/     Alembic (0001_sai_task)
 frontend/       pollSaiTask.ts + Vitest
-tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (34)
-tests/integration/  API·워커·인큐·동시성·RQ·마이그레이션·데이터안전 (62)
+tests/offline/  규칙·타임아웃·신원·오프라인 흐름 (37)
+tests/integration/  API·워커(포크 RQ 포함)·인큐·동시성·RQ·마이그레이션·데이터안전 (65)
 docs/           reproduce.md, api.md, test-results.txt, http-smoke.txt
 scripts/        pg_start/pg_stop/redis_start/redis_stop/test/offline/smoke/versions/frontend_test
 ```

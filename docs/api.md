@@ -16,8 +16,8 @@
 | `X-Principal-Ts` | 서명 모드에서 필수 | 게이트웨이가 서명한 unix 초 단위 시각(허용 시차 기본 300초) |
 | `X-Principal-Signature` | 서명 모드에서 필수 | `hex(HMAC-SHA256(SAI_GATEWAY_HMAC_SECRET, "user|org|scopes|ts"))` |
 
-`SAI_GATEWAY_HMAC_SECRET`이 설정되지 않은 환경은 S2-IAM 연동 전 스텁 모드로, 세 헤더를 그대로 신뢰합니다
-(기동 시 경고 로그). 서명이 필요한 환경에서는 누락·만료·위조 서명 모두 401(`SIGNATURE_REQUIRED` /
+`SAI_GATEWAY_HMAC_SECRET`이 없는 환경은 기본적으로 **요청을 거부**합니다(503 `PRINCIPAL_UNVERIFIED`)와
+기동 자체도 실패합니다. S2-IAM 연동 전 스텁 모드는 `SAI_ALLOW_UNSIGNED_PRINCIPAL=true`를 명시한 경우에만 켜집니다. 서명이 필요한 환경에서는 누락·만료·위조 서명 모두 401(`SIGNATURE_REQUIRED` /
 `SIGNATURE_STALE` / `SIGNATURE_INVALID`)입니다. 직접 호출할 수 있는 클라이언트가 헤더만으로 자기 신원을
 만들 수 없게 하는 경계입니다.
 

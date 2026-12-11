@@ -80,13 +80,23 @@ def fake_llm_delay_seconds() -> float:
 def gateway_hmac_secret() -> bytes | None:
     """Shared secret the API gateway signs principal headers with.
 
-    Unset means the pre-IAM header stub is active (integration only); see
-    app/iam.py and README section 10.
+    Missing means requests cannot be authenticated at all unless the operator
+    explicitly opts into the unsigned integration stub — see
+    ``allow_unsigned_principal``.
     """
     value = os.environ.get("SAI_GATEWAY_HMAC_SECRET")
     if not value:
         return None
     return value.encode("utf-8")
+
+
+def allow_unsigned_principal() -> bool:
+    """Explicit opt-in for the pre-IAM header stub (``SAI_ALLOW_UNSIGNED_PRINCIPAL``).
+
+    Defaults to false: an operator who forgets the HMAC secret gets a service that
+    refuses principals, not one that trusts any caller.
+    """
+    return os.environ.get("SAI_ALLOW_UNSIGNED_PRINCIPAL", "").strip().lower() in {"1", "true", "yes"}
 
 
 def principal_max_skew_seconds() -> int:

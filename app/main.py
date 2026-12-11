@@ -125,7 +125,7 @@ def create_app(queue: TaskQueue | None = None) -> FastAPI:
         who: Principal = Depends(principal),
         session: Session = Depends(get_session),
     ) -> dict[str, object]:
-        task = service.get_visible(session, who, task_id)
+        task = service.get_owned(session, who, task_id)
         service.retry(session, task, actor=who.user_id)
         app.state.queue.push(str(task.id))
         return service.task_view(task)
@@ -136,7 +136,7 @@ def create_app(queue: TaskQueue | None = None) -> FastAPI:
         who: Principal = Depends(principal),
         session: Session = Depends(get_session),
     ) -> dict[str, object]:
-        task = service.get_visible(session, who, task_id)
+        task = service.get_owned(session, who, task_id)
         service.cancel(session, task, actor=who.user_id)
         return service.task_view(task)
 

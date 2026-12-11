@@ -203,6 +203,21 @@ def test_unexpected_handler_crash_is_contained(session: Session, queue: InMemory
     assert "secret detail" not in (fresh.message or "")
 
 
+def test_unregistered_task_type_closes_the_row(session: Session, queue: InMemoryQueue, engine) -> None:
+    task = make_task(session, queue)
+    original = HANDLERS.pop("invite_draft")
+    try:
+        result = worker.execute_task(str(task.id), llm=FakeLLM(0), queue=queue, engine=engine)
+    finally:
+        HANDLERS["invite_draft"] = original
+
+    assert result["error_code"] == "UNKNOWN_TASK_TYPE"
+    fresh = reload(session, task.id)
+    assert fresh.status == "failed"
+    assert fresh.error_code == "UNKNOWN_TASK_TYPE"
+    assert fresh.finished_at is not None
+
+
 def test_second_job_for_the_same_task_is_skipped(session: Session, queue: InMemoryQueue, engine) -> None:
     task = make_task(session, queue)
     worker.execute_task(str(task.id), llm=FakeLLM(0), queue=queue, engine=engine)

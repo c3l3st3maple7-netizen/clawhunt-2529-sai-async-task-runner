@@ -72,11 +72,17 @@ def test_other_tenant_gets_404(client: TestClient) -> None:
     assert client.post(f"/api/sai/tasks/{task_id}/cancel", headers=OTHER_TENANT).status_code == 404
 
 
-def test_subject_scope_grants_read_only_view(client: TestClient) -> None:
+def test_subject_scope_grants_read_but_not_control(client: TestClient) -> None:
     task_id = create(client)["task_id"]
-    scoped = {"X-User-Id": "owner-of-subject", "X-Org-Id": str(ORG), "X-Subject-Scopes": "invite,company"}
+    scoped = {"X-User-Id": "colleague", "X-Org-Id": str(ORG), "X-Subject-Scopes": "invite,company"}
     assert client.get(f"/api/sai/tasks/{task_id}", headers=scoped).status_code == 200
-    assert client.post(f"/api/sai/tasks/{task_id}/cancel", headers=scoped).status_code == 200
+    # Seeing a subject area is not permission to cancel somebody else's run.
+    forbidden = client.post(f"/api/sai/tasks/{task_id}/cancel", headers=scoped)
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "FORBIDDEN"
+    assert client.post(f"/api/sai/tasks/{task_id}/retry", headers=scoped).status_code == 403
+    # The owner still can.
+    assert client.post(f"/api/sai/tasks/{task_id}/cancel", headers=KIM).status_code == 200
 
 
 def test_missing_identity_headers_are_rejected(client: TestClient) -> None:

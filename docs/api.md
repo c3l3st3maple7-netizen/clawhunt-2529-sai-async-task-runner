@@ -37,19 +37,20 @@
 ```
 
 - `progress`는 0–100, 핸들러가 단계별로 갱신합니다.
-- `error_code`: `TIMEOUT`, `INVALID_INPUT`, `HANDLER_ERROR` 등. 정상이면 `null`.
+- `error_code`: `TIMEOUT`, `INVALID_INPUT`, `HANDLER_ERROR`, `UNKNOWN_TASK_TYPE` 등. 정상이면 `null`.
 - `output_version`: 완료(`in_review`) 때 1씩 증가, 재실행 시 누적.
 - 타 사용자·타 org·삭제된 작업은 모두 404.
 
 ## POST /api/sai/tasks/{id}/retry
 
-- `failed`/`cancelled`만 가능(아니면 409 `NOT_RETRYABLE`), `attempts < 3`(아니면 409 `ATTEMPTS_EXHAUSTED`).
+- 인큐한 본인만(열람 범위만 있는 호출자는 403 `FORBIDDEN`). `failed`/`cancelled`만 가능(아니면 409 `NOT_RETRYABLE`),
+  `attempts < 3`(아니면 409 `ATTEMPTS_EXHAUSTED`).
 - 200, 본문은 최신 작업 상태(`status: "queued"`, `error_code: null`).
 - 같은 입력의 다른 활성 작업이 있으면 409 `ACTIVE_TASK_EXISTS`.
 
 ## POST /api/sai/tasks/{id}/cancel
 
-- `queued`/`running`만 가능(아니면 409 `NOT_CANCELLABLE`). 200, 본문은 최신 상태.
+- 인큐한 본인만(범위 열람자는 403 `FORBIDDEN`). `queued`/`running`만 가능(아니면 409 `NOT_CANCELLABLE`). 200, 본문은 최신 상태.
 - 이미 실행 중이던 핸들러가 늦게 끝나도 상태를 되돌리지 않습니다.
 
 ## GET /api/sai/tasks?limit=20&offset=0

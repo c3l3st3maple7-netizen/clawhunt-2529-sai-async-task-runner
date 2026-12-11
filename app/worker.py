@@ -182,7 +182,19 @@ def execute_task(
         return claimed
 
     sink = progress_sink or _progress_sink(engine, claimed.task_id)
-    handler = HANDLERS[claimed.task_type]
+    handler = HANDLERS.get(claimed.task_type)
+    if handler is None:
+        # The registry changed after the task was queued (deployment rollback,
+        # feature removed).  Close the row instead of leaving it running forever.
+        logger.error("task %s has an unregistered task_type %r", task_id, claimed.task_type)
+        _finalize(
+            engine,
+            claimed,
+            status="failed",
+            error_code="UNKNOWN_TASK_TYPE",
+            message=f"handler for {claimed.task_type!r} is not registered",
+        )
+        return {"result": "failed", "error_code": "UNKNOWN_TASK_TYPE", "task_id": task_id}
 
     def body() -> dict[str, object]:
         return handler(claimed.payload, llm, sink)

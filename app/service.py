@@ -189,6 +189,19 @@ def get_visible(session: Session, principal: Principal, task_id: uuid.UUID) -> S
     return task
 
 
+def get_owned(session: Session, principal: Principal, task_id: uuid.UUID) -> SaiTask:
+    """Read plus the right to change it: only the user who enqueued the task.
+
+    A caller whose subject scope lets them *see* the task (their own subject
+    area) may not cancel or retry somebody else's run.  The task is visible to
+    them, so the honest answer is 403, not a misleading 404.
+    """
+    task = get_visible(session, principal, task_id)
+    if task.created_by != principal.user_id:
+        raise ApiError(403, "FORBIDDEN", "only the user who enqueued this task can change it")
+    return task
+
+
 def task_view(task: SaiTask) -> dict[str, object]:
     return {
         "id": str(task.id),

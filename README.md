@@ -6,6 +6,7 @@
 - 백엔드: Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis + RQ
 - 프론트엔드 계약: TypeScript(`frontend/src/pollSaiTask.ts`), Vitest 단위 테스트
 - 상태 머신: `queued → running → in_review | failed | cancelled`
+- 실측: pytest **61 passed**(실 PostgreSQL 16.4 + 실 Redis), vitest **11 passed**, ruff 0 / mypy 0
 
 ## 1. 인수 기준 → 구현 → 테스트 매핑
 
@@ -14,7 +15,7 @@
 | 1 | 같은 입력을 3회 연속 인큐해도 `task_id` 1개 | `input_hash(task_type, input)`(정규화 JSON → SHA-256) + `(org_id, input_hash)` **부분 유니크 인덱스**(`deleted_at IS NULL AND status IN ('queued','running','in_review')`) + savepoint `IntegrityError` 복구 | `tests/test_enqueue.py::test_three_identical_enqueues_return_the_same_task_id`, `::test_input_key_order_and_spacing_do_not_create_a_second_task`, `tests/test_concurrency.py::test_parallel_identical_enqueues_create_exactly_one_row`(6스레드 동시 인큐), `tests/test_api.py::test_create_is_idempotent_three_times` |
 | 2 | FakeLLM 타임아웃 시 `failed` + `error_code=TIMEOUT` | `SAI_TASK_DEADLINE_SECONDS`(기본 180) + `app/deadline.py`(메인스레드 SIGALRM / 스레드 `Future.result(timeout)`) → `_finalize(status="failed", error_code="TIMEOUT")` | `tests/test_worker.py::test_timeout_marks_task_failed_with_timeout_code`, `::test_deadline_comes_from_environment_config`, `::test_timeout_works_in_thread_mode` |
 | 3 | `pollSaiTask` 90회 후 폴링 중단·타임아웃 결과 | `frontend/src/pollSaiTask.ts`(2초 간격, 최대 90, `仍在处理，可稍后在任务列表查看`) | `frontend/tests/pollSaiTask.test.ts` 11건(90회·89회 sleep, 실제 2초 간격, 실패·취소·중단·일시오류) |
-| 4 | 권한 없는 사용자가 타인 작업 조회 시 404 | `app/iam.py`(S2-IAM 스텁) + `service.get_visible`: 타 org·타 사용자·삭제된 작업 모두 **404**(403 아님, id 추측 차단) | `tests/test_api.py::test_other_user_gets_404`, `::test_other_tenant_gets_404`, `::test_subject_scope_grants_read_only_view` |
+| 4 | 권한 없는 사용자가 타인 작업 조회 시 404 | `app/iam.py`(S2-IAM 스텁) + `service.get_visible`: 타 org·타 사용자·삭제된 작업 모두 **404**(403 아님, id 추측 차단). 열람 권한만 있는 사용자가 cancel/retry 하면 403(변경 권한은 인큐한 본인만) | `tests/test_api.py::test_other_user_gets_404`, `::test_other_tenant_gets_404`, `::test_subject_scope_grants_read_but_not_control` |
 
 추가로 스펙 본문의 규칙(①~④)과 프론트 폴링 계약 전체를 각각 테스트로 고정했습니다.
 
@@ -71,14 +72,15 @@ POST /api/sai/tasks ──▶ service.enqueue ──▶ BEGIN
 | --- | --- | --- | --- |
 | POST | `/api/sai/tasks` | 인큐(멱등). `{task_type, subject, input, site_id?}` → `{task_id, created}` | 202 · 401 · 400 · 413 · 422 |
 | GET | `/api/sai/tasks/{id}` | `status, progress, error_code, output_version, review_level, attempts, created_at, finished_at` | 200 · 404 |
-| POST | `/api/sai/tasks/{id}/retry` | 실패·취소 작업 재인큐(최대 3회) | 200 · 404 · 409 |
-| POST | `/api/sai/tasks/{id}/cancel` | `queued`/`running`만 취소 | 200 · 404 · 409 |
+| POST | `/api/sai/tasks/{id}/retry` | 실패·취소 작업 재인큐(최대 3회), 인큐한 본인만 | 200 · 403 · 404 · 409 |
+| POST | `/api/sai/tasks/{id}/cancel` | `queued`/`running`만 취소, 인큐한 본인만 | 200 · 403 · 404 · 409 |
 | GET | `/api/sai/tasks` | 작업 목록(본인/권한 범위, `limit`·`offset`) | 200 |
 | GET | `/healthz` | liveness + DB `SELECT 1` | 200 |
 
 - 호출자 식별은 게이트웨이가 넘기는 `X-User-Id`, `X-Org-Id`, `X-Subject-Scopes` 헤더를 `app/iam.py`에서 해석합니다.
   `X-User-Id` 없으면 401, `X-Org-Id` 없거나 UUID가 아니면 400.
 - 열람 범위: 본인이 만든 작업 + `X-Subject-Scopes`에 해당 `subject`가 포함된 작업. 그 밖은 **404**.
+  열람은 범위로 허용해도 **변경(cancel·retry)은 인큐한 본인만** 가능하며, 범위만 있는 호출자는 403을 받습니다.
 - 오류 응답은 항상 `{"error": {"code", "message"}}`이며, 예상 밖 예외는 500 `INTERNAL`로만 나가고 추적·경로·드라이버
   메시지는 응답에 싣지 않습니다(`tests/test_api.py::test_unexpected_errors_do_not_leak_internals`).
 
@@ -151,6 +153,8 @@ cd frontend && npx tsc --noEmit
 
 - 검수(`in_review` 이후 승인·반려)와 알림은 다른 단위입니다. 이 서비스는 `in_review`에서 멈추고, `completed` 상태는
   이후 단계가 쓸 수 있도록 스키마에만 열어 두었습니다.
+- 워커가 task_type을 찾지 못하면(레지스트리에서 제거된 유형) 작업을 `failed`/`UNKNOWN_TASK_TYPE`으로 닫습니다.
+- enqueue 커밋과 Redis push 사이에 Redis가 죽으면 행은 `queued`로 남고 push만 유실됩니다(운영에서는 주기적 재푸시 스윕이 필요, 본 단위 범위 밖).
 - 워커는 RQ 기본 동작(잡마다 fork)을 그대로 씁니다. 다중 호스트로 늘리면 org 상한은 advisory lock 덕에 유지되지만,
   초과분 재시도는 2초 고정 지연이라 처리량이 낮은 시간대엔 다소 늦게 시작할 수 있습니다(`SAI_REQUEUE_DELAY_SECONDS`로 조정).
 - pgvector는 이 단위에서 쓰지 않습니다(임베딩·유사도 검색 없음). 확장 설치도 하지 않습니다.

@@ -76,11 +76,12 @@ def test_subject_scope_grants_read_but_not_control(client: TestClient) -> None:
     task_id = create(client)["task_id"]
     scoped = {"X-User-Id": "colleague", "X-Org-Id": str(ORG), "X-Subject-Scopes": "invite,company"}
     assert client.get(f"/api/sai/tasks/{task_id}", headers=scoped).status_code == 200
-    # Seeing a subject area is not permission to cancel somebody else's run.
-    forbidden = client.post(f"/api/sai/tasks/{task_id}/cancel", headers=scoped)
-    assert forbidden.status_code == 403
-    assert forbidden.json()["error"]["code"] == "FORBIDDEN"
-    assert client.post(f"/api/sai/tasks/{task_id}/retry", headers=scoped).status_code == 403
+    # Seeing a subject area is not permission to cancel somebody else's run, and
+    # the refusal is the same 404 an outsider gets (no id enumeration signal).
+    for endpoint in ("cancel", "retry"):
+        refused = client.post(f"/api/sai/tasks/{task_id}/{endpoint}", headers=scoped)
+        assert refused.status_code == 404, endpoint
+        assert refused.json()["error"]["code"] == "NOT_FOUND"
     # The owner still can.
     assert client.post(f"/api/sai/tasks/{task_id}/cancel", headers=KIM).status_code == 200
 

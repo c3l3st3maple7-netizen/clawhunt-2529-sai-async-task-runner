@@ -43,14 +43,15 @@
 
 ## POST /api/sai/tasks/{id}/retry
 
-- 인큐한 본인만(열람 범위만 있는 호출자는 403 `FORBIDDEN`). `failed`/`cancelled`만 가능(아니면 409 `NOT_RETRYABLE`),
+- 인큐한 본인만(열람 범위만 있는 호출자에게도 무권한 호출자와 같은 404). `failed`/`cancelled`만 가능(아니면 409 `NOT_RETRYABLE`),
   `attempts < 3`(아니면 409 `ATTEMPTS_EXHAUSTED`).
 - 200, 본문은 최신 작업 상태(`status: "queued"`, `error_code: null`).
 - 같은 입력의 다른 활성 작업이 있으면 409 `ACTIVE_TASK_EXISTS`.
 
 ## POST /api/sai/tasks/{id}/cancel
 
-- 인큐한 본인만(범위 열람자는 403 `FORBIDDEN`). `queued`/`running`만 가능(아니면 409 `NOT_CANCELLABLE`). 200, 본문은 최신 상태.
+- 인큐한 본인만(범위 열람자에게도 404). `queued`/`running`만 가능(아니면 409 `NOT_CANCELLABLE`). 200, 본문은 최신 상태.
+- 조회는 GET, retry·cancel은 요구사항 문면대로 POST입니다.
 - 이미 실행 중이던 핸들러가 늦게 끝나도 상태를 되돌리지 않습니다.
 
 ## GET /api/sai/tasks?limit=20&offset=0

@@ -1,23 +1,23 @@
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 # POST /api/sai/tasks — three identical requests (AC1)
-{"task_id":"71202b4d-0127-4b8f-bf3f-cfc84d493535","created":true}
-{"task_id":"71202b4d-0127-4b8f-bf3f-cfc84d493535","created":false}
-{"task_id":"71202b4d-0127-4b8f-bf3f-cfc84d493535","created":false}
+{"task_id":"c9a90101-7c71-4d6f-98d4-d98017292180","created":true}
+{"task_id":"c9a90101-7c71-4d6f-98d4-d98017292180","created":false}
+{"task_id":"c9a90101-7c71-4d6f-98d4-d98017292180","created":false}
 # GET before the worker runs
-{"id":"71202b4d-0127-4b8f-bf3f-cfc84d493535","task_type":"invite_draft","subject":"invite","status":"queued","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-11T10:53:27.323996+09:00","finished_at":null}
+{"id":"c9a90101-7c71-4d6f-98d4-d98017292180","task_type":"invite_draft","subject":"invite","status":"queued","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-11T11:34:13.563453+09:00","finished_at":null}
 # python -m app.worker --burst
-2026-12-11 10:53:28,922 INFO rq.worker Worker 4657004b53cf4eff98a984194923cafc: done, quitting
-2026-12-11 10:53:28,922 INFO rq.worker Worker 4657004b53cf4eff98a984194923cafc: unsubscribing from channel rq:pubsub:4657004b53cf4eff98a984194923cafc
+2026-12-11 11:34:15,240 INFO rq.worker Worker a40dcdee229a46cdbb6a675e15678f72: done, quitting
+2026-12-11 11:34:15,240 INFO rq.worker Worker a40dcdee229a46cdbb6a675e15678f72: unsubscribing from channel rq:pubsub:a40dcdee229a46cdbb6a675e15678f72
 # GET after the worker ran
-{"id":"71202b4d-0127-4b8f-bf3f-cfc84d493535","task_type":"invite_draft","subject":"invite","status":"in_review","progress":100,"error_code":null,"output_version":1,"review_level":"L1","attempts":1,"created_at":"2026-12-11T10:53:27.323996+09:00","finished_at":"2026-12-11T10:53:28.909163+09:00"}
+{"id":"c9a90101-7c71-4d6f-98d4-d98017292180","task_type":"invite_draft","subject":"invite","status":"in_review","progress":100,"error_code":null,"output_version":1,"review_level":"L1","attempts":1,"created_at":"2026-12-11T11:34:13.563453+09:00","finished_at":"2026-12-11T11:34:15.224965+09:00"}
 # GET the same task as another user -> 404 (AC4)
 HTTP 404
-# POST /api/sai/tasks/7c4aac5f-59a9-418a-86d0-7ab7f6a38dc3/cancel
-{"id":"7c4aac5f-59a9-418a-86d0-7ab7f6a38dc3","task_type":"invite_draft","subject":"invite","status":"cancelled","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-11T10:53:29.074433+09:00","finished_at":"2026-12-11T10:53:29.095501+09:00"}
+# POST /api/sai/tasks/690fb6ba-e1f7-432f-844b-5b30d689512f/cancel
+{"id":"690fb6ba-e1f7-432f-844b-5b30d689512f","task_type":"invite_draft","subject":"invite","status":"cancelled","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-11T11:34:15.383424+09:00","finished_at":"2026-12-11T11:34:15.418701+09:00"}
 # POST the same cancel again -> 409
 HTTP 409
-# POST /api/sai/tasks/71202b4d-0127-4b8f-bf3f-cfc84d493535/retry on an in_review task -> 409
+# POST /api/sai/tasks/c9a90101-7c71-4d6f-98d4-d98017292180/retry on an in_review task -> 409
 HTTP 409
 # GET /healthz
 {"status":"ok","version":"1.0.0"}

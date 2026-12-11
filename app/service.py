@@ -192,13 +192,14 @@ def get_visible(session: Session, principal: Principal, task_id: uuid.UUID) -> S
 def get_owned(session: Session, principal: Principal, task_id: uuid.UUID) -> SaiTask:
     """Read plus the right to change it: only the user who enqueued the task.
 
-    A caller whose subject scope lets them *see* the task (their own subject
-    area) may not cancel or retry somebody else's run.  The task is visible to
-    them, so the honest answer is 403, not a misleading 404.
+    A caller whose subject scope lets them *see* the task may not cancel or
+    retry somebody else's run.  Such a caller is treated as unauthorised for the
+    mutation and gets the same 404 as any other unauthorised caller, so the
+    response never tells an id-guesser that the task exists (spec AC4).
     """
     task = get_visible(session, principal, task_id)
     if task.created_by != principal.user_id:
-        raise ApiError(403, "FORBIDDEN", "only the user who enqueued this task can change it")
+        raise ApiError(404, "NOT_FOUND", "task not found")
     return task
 
 

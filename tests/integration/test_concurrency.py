@@ -179,6 +179,6 @@ def test_attempts_are_counted_per_run(session: Session, queue: InMemoryQueue, en
 
 
 def test_task_ids_are_unique_per_request(session: Session) -> None:
-    seen = {str(enqueue(session, instruction=f"문안 {i}").id) for i in range(5)}
+    seen = {str(enqueue(session, instruction=f"文案 {i}").id) for i in range(5)}
     assert len(seen) == 5
     assert uuid.UUID(next(iter(seen)))

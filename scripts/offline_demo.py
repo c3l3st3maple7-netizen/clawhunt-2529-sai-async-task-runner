@@ -45,6 +45,13 @@ def main() -> int:
     other, other_created = flow.enqueue(OTHER_ORG, "invite_draft", PAYLOAD)
     check("AC1 other org gets its own task", other_created and other.id != first.id)
 
+    # AC1 boundary — another user in the same org gets his own task, not a bare id
+    colleagues = OfflineFlow()
+    mine, _ = colleagues.enqueue(ORG, "invite_draft", PAYLOAD, actor="kim")
+    colleague, colleague_created = colleagues.enqueue(ORG, "invite_draft", dict(PAYLOAD), actor="park")
+    check("AC1 other user in the org gets his own task", colleague_created and colleague.id != mine.id)
+    check("AC1 the second user owns his task", colleague.created_by == "park" and mine.created_by == "kim")
+
     # AC2 — deadline with a shortened budget
     timed_out = flow.run_once(ORG, slow_handler(5), deadline_seconds=0.05)
     check("AC2 slow FakeLLM -> TIMEOUT", timed_out.get("result") == "timeout" and first.status == "failed")

@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import insert, text
+from sqlalchemy import func, insert, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -41,8 +41,22 @@ def test_index_predicate_covers_exactly_the_active_statuses(session: Session) ->
     ).scalar_one()
 
 
+def test_index_key_is_organisation_creator_and_input(session: Session) -> None:
+    """The creator is part of the key: another user's task is never the answer."""
+    columns = session.execute(
+        text(
+            "SELECT array_agg(a.attname ORDER BY k.ordinality) FROM pg_index AS i "
+            "CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ordinality) "
+            "JOIN pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum "
+            "WHERE i.indexrelid = CAST(:index AS regclass)"
+        ),
+        {"index": INDEX_NAME},
+    ).scalar_one()
+    assert list(columns) == ["org_id", "created_by", "input_hash"]
+
+
 def test_two_active_rows_for_one_input_are_rejected_by_the_database(session: Session) -> None:
-    def insert_row(status: str) -> None:
+    def insert_row(status: str, creator: str = "kim") -> None:
         session.execute(
             insert(SaiTask).values(
                 id=uuid.uuid4(),
@@ -55,7 +69,7 @@ def test_two_active_rows_for_one_input_are_rejected_by_the_database(session: Ses
                 progress=0,
                 review_level="L1",
                 attempts=0,
-                created_by="kim",
+                created_by=creator,
                 created_at=utcnow(),
                 updated_at=utcnow(),
             )
@@ -67,6 +81,30 @@ def test_two_active_rows_for_one_input_are_rejected_by_the_database(session: Ses
         with pytest.raises(IntegrityError):
             insert_row(status)
         session.rollback()
+
+
+def test_a_second_user_in_the_same_org_may_hold_the_same_input(session: Session) -> None:
+    """Deduplication is per creator; two colleagues do not block each other."""
+    for creator in ("kim", "park"):
+        session.execute(
+            insert(SaiTask).values(
+                id=uuid.uuid4(),
+                org_id=ORG,
+                task_type="invite_draft",
+                subject="invite",
+                input_hash="c" * 64,
+                payload={},
+                status="queued",
+                progress=0,
+                review_level="L1",
+                attempts=0,
+                created_by=creator,
+                created_at=utcnow(),
+                updated_at=utcnow(),
+            )
+        )
+        session.commit()
+    assert session.scalar(select(func.count()).select_from(SaiTask)) == 2
 
 
 def test_a_completed_row_does_not_block_the_next_enqueue(session: Session, queue: InMemoryQueue) -> None:

@@ -72,10 +72,24 @@ def test_fixtures_are_explicitly_fictional() -> None:
     assert "虚构" in text, "fixture company names must be visibly fictional"
 
 
+HANGUL = re.compile("[\uac00-\ud7a3]")
+CHINESE = re.compile("[\u4e00-\u9fff]")
+
+
 def test_readme_documents_data_handling() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "데이터" in readme and ("보안" in readme or "안전" in readme)
-    assert "고객사" in readme or "가상" in readme
+    assert "运行" in readme and "测试" in readme, "README must document how to run and test"
+    assert "安全" in readme and ("数据" in readme or "虚构" in readme)
+
+
+def test_documents_are_written_in_chinese() -> None:
+    """The integration reviewer reads Chinese; Korean is kept as an appendix."""
+    for name in ("README.md", "docs/api.md", "docs/reproduce.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert HANGUL.search(text) is None, f"{name} still has Korean prose in its main body"
+        assert len(CHINESE.findall(text)) > 300, f"{name} is not a Chinese document"
+    for name in ("docs/README.ko.md", "docs/api.ko.md", "docs/reproduce.ko.md"):
+        assert (ROOT / name).exists(), f"the Korean appendix {name} is missing"
 
 
 def test_no_absolute_workspace_paths_in_documents() -> None:

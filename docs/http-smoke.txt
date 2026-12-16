@@ -1,24 +1,24 @@
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
-SAI_GATEWAY_HMAC_SECRET is not set: principal headers are trusted as-is (integration stub only — set the secret before any shared deployment)
+unsigned principal stub enabled explicitly (SAI_ALLOW_UNSIGNED_PRINCIPAL, SAI_ENV=development): headers are trusted as-is, integration only
 # POST /api/sai/tasks — three identical requests (AC1)
-{"task_id":"e428e4d2-5c3d-4387-a9b5-54c50e112d49","created":true}
-{"task_id":"e428e4d2-5c3d-4387-a9b5-54c50e112d49","created":false}
-{"task_id":"e428e4d2-5c3d-4387-a9b5-54c50e112d49","created":false}
+{"task_id":"95ea0c01-36f2-4340-9dab-54bbdf68fffd","created":true}
+{"task_id":"95ea0c01-36f2-4340-9dab-54bbdf68fffd","created":false}
+{"task_id":"95ea0c01-36f2-4340-9dab-54bbdf68fffd","created":false}
 # GET before the worker runs
-{"id":"e428e4d2-5c3d-4387-a9b5-54c50e112d49","task_type":"invite_draft","subject":"invite","status":"queued","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-11T11:43:44.123872+09:00","finished_at":null}
+{"id":"95ea0c01-36f2-4340-9dab-54bbdf68fffd","task_type":"invite_draft","subject":"invite","status":"queued","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-17T03:44:06.466827+09:00","finished_at":null}
 # python -m app.worker --burst
-2026-12-11 11:43:45,806 INFO rq.worker Worker 64857f7518fb46eba139fcdfa15d1711: done, quitting
-2026-12-11 11:43:45,807 INFO rq.worker Worker 64857f7518fb46eba139fcdfa15d1711: unsubscribing from channel rq:pubsub:64857f7518fb46eba139fcdfa15d1711
+2026-12-17 03:44:07,096 INFO rq.worker Worker e928745c73a4438790cee6f92d07bdd3: done, quitting
+2026-12-17 03:44:07,097 INFO rq.worker Worker e928745c73a4438790cee6f92d07bdd3: unsubscribing from channel rq:pubsub:e928745c73a4438790cee6f92d07bdd3
 # GET after the worker ran
-{"id":"e428e4d2-5c3d-4387-a9b5-54c50e112d49","task_type":"invite_draft","subject":"invite","status":"in_review","progress":100,"error_code":null,"output_version":1,"review_level":"L1","attempts":1,"created_at":"2026-12-11T11:43:44.123872+09:00","finished_at":"2026-12-11T11:43:45.793007+09:00"}
+{"id":"95ea0c01-36f2-4340-9dab-54bbdf68fffd","task_type":"invite_draft","subject":"invite","status":"in_review","progress":100,"error_code":null,"output_version":1,"review_level":"L1","attempts":1,"created_at":"2026-12-17T03:44:06.466827+09:00","finished_at":"2026-12-17T03:44:07.087516+09:00"}
 # GET the same task as another user -> 404 (AC4)
 HTTP 404
-# POST /api/sai/tasks/188d9956-6fda-45bd-a18a-22e0c785f032/cancel
-{"id":"188d9956-6fda-45bd-a18a-22e0c785f032","task_type":"invite_draft","subject":"invite","status":"cancelled","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-11T11:43:45.971632+09:00","finished_at":"2026-12-11T11:43:45.997713+09:00"}
+# POST /api/sai/tasks/6ace7a2f-01cc-43df-9157-6cee2e33aff3/cancel
+{"id":"6ace7a2f-01cc-43df-9157-6cee2e33aff3","task_type":"invite_draft","subject":"invite","status":"cancelled","progress":0,"error_code":null,"output_version":null,"review_level":"L1","attempts":0,"created_at":"2026-12-17T03:44:07.216478+09:00","finished_at":"2026-12-17T03:44:07.240095+09:00"}
 # POST the same cancel again -> 409
 HTTP 409
-# POST /api/sai/tasks/e428e4d2-5c3d-4387-a9b5-54c50e112d49/retry on an in_review task -> 409
+# POST /api/sai/tasks/95ea0c01-36f2-4340-9dab-54bbdf68fffd/retry on an in_review task -> 409
 HTTP 409
 # GET /healthz
-{"status":"ok","version":"1.0.0"}
+{"status":"ok","version":"1.0.0","env":"development","auth":"unsigned-stub"}

@@ -67,7 +67,7 @@ curl -s -o /dev/null -w 'HTTP %{http_code}\n' "$BASE/api/sai/tasks/$TASK" -H 'X-
 
 SECOND=$(curl -s -X POST "$BASE/api/sai/tasks" -H 'Content-Type: application/json' \
   -H 'X-User-Id: kim' -H "X-Org-Id: $ORG" \
-  -d "$(printf '%s' "$BODY" | sed 's/邀请函 /邀请函 취소용 /')" | python3 -c 'import json,sys; print(json.load(sys.stdin)["task_id"])')
+  -d "$(printf '%s' "$BODY" | sed 's/邀请函 /邀请函（取消用） /')" | python3 -c 'import json,sys; print(json.load(sys.stdin)["task_id"])')
 echo "# POST /api/sai/tasks/$SECOND/cancel"
 curl -s -X POST "$BASE/api/sai/tasks/$SECOND/cancel" -H 'X-User-Id: kim' -H "X-Org-Id: $ORG"; echo
 echo "# POST the same cancel again -> 409"

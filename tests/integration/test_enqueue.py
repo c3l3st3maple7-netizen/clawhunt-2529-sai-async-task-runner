@@ -16,7 +16,7 @@ from app import service
 from app.errors import ApiError
 from app.models import SaiTask, SaiTaskEvent
 from app.queueing import InMemoryQueue
-from tests.conftest import ORG, OTHER_ORG, PAYLOAD
+from tests.conftest import ORG, OTHER_ORG, PAYLOAD, SITE
 
 
 def enqueue(session: Session, queue: InMemoryQueue, *, payload=PAYLOAD, org=ORG, actor="kim", task_type="invite_draft"):
@@ -89,6 +89,15 @@ def test_soft_deleted_task_is_outside_the_idempotency_window(session: Session, q
     assert again.id != first.id
 
 
+def test_another_user_in_the_same_org_gets_his_own_task(session: Session, queue: InMemoryQueue) -> None:
+    mine, _ = enqueue(session, queue, actor="kim")
+    theirs, created = enqueue(session, queue, actor="park")
+    assert created is True
+    assert mine.id != theirs.id
+    assert count_tasks(session) == 2
+    assert queue.pushed == [str(mine.id), str(theirs.id)]
+
+
 def test_another_org_gets_its_own_task_for_the_same_input(session: Session, queue: InMemoryQueue) -> None:
     mine, _ = enqueue(session, queue)
     theirs, created = enqueue(session, queue, org=OTHER_ORG)
@@ -133,6 +142,27 @@ def test_every_transition_is_recorded(session: Session, queue: InMemoryQueue) ->
     session.commit()
     events = session.scalars(select(SaiTaskEvent).where(SaiTaskEvent.task_id == task.id)).all()
     assert [(event.from_status, event.to_status) for event in events] == [(None, "queued")]
+
+
+def test_audit_rows_carry_the_unified_columns(session: Session, queue: InMemoryQueue) -> None:
+    """sai_task_event has the same seven conventions as every business table."""
+    task, _ = service.enqueue(
+        session,
+        org_id=ORG,
+        task_type="invite_draft",
+        subject="invite",
+        payload=PAYLOAD,
+        actor="kim",
+        site_id=SITE,
+    )
+    session.commit()
+    event = session.scalars(select(SaiTaskEvent).where(SaiTaskEvent.task_id == task.id)).one()
+    assert isinstance(event.id, uuid.UUID)
+    assert event.org_id == ORG
+    assert event.site_id == SITE, "site_id follows the task the event belongs to"
+    assert event.created_by == "kim"
+    assert event.created_at is not None and event.updated_at == event.created_at
+    assert event.deleted_at is None
 
 
 def test_task_belongs_to_the_calling_org_and_user(session: Session, queue: InMemoryQueue) -> None:

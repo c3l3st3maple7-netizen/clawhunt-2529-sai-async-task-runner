@@ -1,6 +1,32 @@
+== offline layer: pytest tests/offline (no PostgreSQL, no Redis, no network)
+......................................                                   [100%]
+38 passed in 0.46s
+
+== offline layer: deterministic demonstration (scripts/offline_demo.py)
+PASS  AC1 same input x3 -> one task_id             ids=1
+PASS  AC1 only the first enqueue creates           
+PASS  AC1 queue holds one job                      
+PASS  AC1 other org gets its own task              
+PASS  AC1 other user in the org gets his own task  
+PASS  AC1 the second user owns his task            
+PASS  AC2 slow FakeLLM -> TIMEOUT                  
+PASS  AC2 error_code=TIMEOUT                       TIMEOUT
+PASS  retry of a failed task requeues              
+PASS  task reaches in_review                       
+PASS  output_version starts at 1                   1
+PASS  retry stops at 3 attempts                    
+PASS  cap 2 -> third task deferred                 deferred
+PASS  deferred task stays queued                   
+PASS  a freed slot lets it run                     
+PASS  cancel during a run wins                     
+PASS  cancel of a finished task is refused         
+
+17/17 checks passed (offline, no PostgreSQL/Redis)
+elapsed 0.05s
+
 == environment
-python: 3.12.16
-PostgreSQL 16.4 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit
+Python 3.12.16
+postgres (PostgreSQL) 16.4
 redis: 6.2.14
 
 == alembic upgrade head (empty database)
@@ -10,6 +36,12 @@ INFO  [alembic.runtime.migration] Will assume transactional DDL.
 == alembic check
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
 No new upgrade operations detected.
 
 == ruff check
@@ -24,46 +56,32 @@ platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
 rootdir: <repo>
 configfile: pyproject.toml
 testpaths: tests
-plugins: asyncio-1.5.0, cov-7.1.0, hypothesis-6.170.28, anyio-4.16.0
+plugins: anyio-4.16.0, asyncio-1.5.0, hypothesis-6.170.28, cov-7.1.0
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
-collected 111 items
+collected 119 items
 
-tests/integration/test_api.py ......................                     [ 19%]
-tests/integration/test_concurrency.py ......                             [ 25%]
-tests/integration/test_enqueue.py ...........                            [ 35%]
-tests/integration/test_idempotency_window.py ....                        [ 38%]
-tests/integration/test_migrations.py ....                                [ 42%]
-tests/integration/test_privacy.py ......                                 [ 47%]
-tests/integration/test_queue_redis.py .....                              [ 52%]
-tests/integration/test_worker.py .............                           [ 63%]
-tests/integration/test_worker_fork.py ...                                [ 66%]
-tests/offline/test_deadline.py .......                                   [ 72%]
-tests/offline/test_flow.py ...........                                   [ 82%]
+tests/integration/test_api.py .......................                    [ 19%]
+tests/integration/test_concurrency.py ......                             [ 24%]
+tests/integration/test_enqueue.py .............                          [ 35%]
+tests/integration/test_idempotency_window.py ......                      [ 40%]
+tests/integration/test_migrations.py .....                               [ 44%]
+tests/integration/test_privacy.py .......                                [ 50%]
+tests/integration/test_queue_redis.py .....                              [ 54%]
+tests/integration/test_worker.py .............                           [ 65%]
+tests/integration/test_worker_fork.py ...                                [ 68%]
+tests/offline/test_deadline.py .......                                   [ 73%]
+tests/offline/test_flow.py ............                                  [ 84%]
 tests/offline/test_iam.py ...................                            [100%]
 
-======================== 111 passed in 60.89s (0:01:00) ========================
+============================= 119 passed in 11.47s =============================
 
-== frontend: tsc --noEmit
-tsc: no type errors
-
-== frontend: vitest run
-
- RUN  v3.2.4 <repo>/frontend
-
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops after exactly 90 polls and returns the timeout message 2ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > uses a real 2 second interval by default 5ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > returns as soon as the task reaches in_review 0ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a failed task with its error code 0ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > reports UNKNOWN when a failed task carries no error code 0ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > surfaces a cancelled task and reports progress on the way 0ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > keeps polling through a transient network error 1ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > stops when the caller aborts 0ms
- ✓ tests/pollSaiTask.test.ts > pollSaiTask > honours custom interval and max polls 0ms
- ✓ tests/pollSaiTask.test.ts > helpers > knows which statuses end the wait 0ms
- ✓ tests/pollSaiTask.test.ts > helpers > clamps progress into 0..100 0ms
+== frontend: vitest run (node 22.14.0)
 
  Test Files  1 passed (1)
       Tests  11 passed (11)
-   Start at  13:28:13
-   Duration  733ms (transform 70ms, setup 0ms, collect 81ms, tests 11ms, environment 0ms, prepare 212ms)
+   Start at  03:44:31
+   Duration  281ms (transform 67ms, setup 0ms, collect 58ms, tests 9ms, environment 0ms, prepare 66ms)
 
+
+== frontend: tsc --noEmit
+no errors

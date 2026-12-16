@@ -125,6 +125,18 @@ def test_retry_of_a_running_task_is_refused() -> None:
     assert flow.retry(task) == "NOT_RETRYABLE"
 
 
+def test_another_user_in_the_same_org_gets_his_own_task() -> None:
+    """The idempotency key includes the creator, so nobody is handed an unreadable id."""
+    flow = OfflineFlow()
+    mine, _ = flow.enqueue(ORG, "invite_draft", PAYLOAD, actor="kim")
+    theirs, created = flow.enqueue(ORG, "invite_draft", PAYLOAD, actor="park")
+    assert created is True
+    assert theirs.id != mine.id
+    assert {mine.created_by, theirs.created_by} == {"kim", "park"}
+    again, created_again = flow.enqueue(ORG, "invite_draft", PAYLOAD, actor="park")
+    assert created_again is False and again.id == theirs.id
+
+
 def test_rules_are_pure_and_stable() -> None:
     assert rules.input_hash("invite_draft", PAYLOAD) == rules.input_hash("invite_draft", dict(PAYLOAD))
     assert rules.claim_decision(3, 4) == "run"

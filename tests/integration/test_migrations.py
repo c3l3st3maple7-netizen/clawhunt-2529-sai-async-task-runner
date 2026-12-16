@@ -16,12 +16,13 @@ from sqlalchemy.engine import make_url
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRATCH_DB = "sai_migration_check"
+UPGRADE_PATH_DB = "sai_migration_upgrade_path"
 
 
-def _urls() -> tuple[str, str]:
+def _urls(*, database: str = SCRATCH_DB) -> tuple[str, str]:
     base = make_url(os.environ["DATABASE_URL"])
     admin = base.set(database="postgres")
-    scratch = base.set(database=SCRATCH_DB)
+    scratch = base.set(database=database)
     return admin.render_as_string(hide_password=False), scratch.render_as_string(hide_password=False)
 
 
@@ -91,7 +92,22 @@ def test_upgrade_creates_the_documented_schema(migrated: str) -> None:
     indexes = {index["name"]: index for index in inspector.get_indexes("sai_task")}
     active = indexes["uq_sai_task_active_input"]
     assert active["unique"] is True
-    assert active["column_names"] == ["org_id", "input_hash"]
+    assert active["column_names"] == ["org_id", "created_by", "input_hash"]
+
+    event_columns = {column["name"] for column in inspector.get_columns("sai_task_event")}
+    assert {
+        "id",
+        "org_id",
+        "site_id",
+        "task_id",
+        "from_status",
+        "to_status",
+        "detail",
+        "created_by",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+    } <= event_columns
 
     with engine.connect() as conn:
         predicate = conn.execute(
@@ -105,6 +121,63 @@ def test_alembic_check_reports_no_drift(migrated: str) -> None:
     result = alembic("check", database_url=migrated)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "No new upgrade operations detected" in result.stdout + result.stderr
+
+
+def test_upgrading_an_existing_0001_database_backfills_the_event_rows() -> None:
+    """A database that already ran 0001 upgrades cleanly and keeps its audit trail."""
+    admin_url, scratch_url = _urls(database=UPGRADE_PATH_DB)
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{UPGRADE_PATH_DB}" WITH (FORCE)'))
+        conn.execute(text(f'CREATE DATABASE "{UPGRADE_PATH_DB}"'))
+    admin.dispose()
+    try:
+        first = alembic("upgrade", "0001_sai_task", database_url=scratch_url)
+        assert first.returncode == 0, first.stdout + first.stderr
+
+        engine = create_engine(scratch_url)
+        site = "33333333-3333-3333-3333-333333333333"
+        task = "44444444-4444-4444-4444-444444444444"
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO sai_task (id, org_id, site_id, task_type, subject, input_hash, payload, status,"
+                    " progress, review_level, attempts, created_by, created_at, updated_at)"
+                    " VALUES (:task, :org, :site, 'invite_draft', 'invite', repeat('b', 64), '{}'::jsonb,"
+                    " 'queued', 0, 'L1', 0, 'kim', now(), now())"
+                ),
+                {"task": task, "org": "22222222-2222-2222-2222-222222222222", "site": site},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO sai_task_event (id, org_id, task_id, from_status, to_status, created_by, created_at)"
+                    " VALUES (gen_random_uuid(), :org, :task, NULL, 'queued', 'kim', now())"
+                ),
+                {"task": task, "org": "22222222-2222-2222-2222-222222222222"},
+            )
+        engine.dispose()
+
+        up = alembic("upgrade", "head", database_url=scratch_url)
+        assert up.returncode == 0, up.stdout + up.stderr
+
+        engine = create_engine(scratch_url)
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT site_id, created_at, updated_at, deleted_at FROM sai_task_event")
+            ).one()
+        engine.dispose()
+        assert str(row.site_id) == site, "site_id must follow the task it belongs to"
+        assert row.updated_at == row.created_at
+        assert row.deleted_at is None
+
+        check = alembic("check", database_url=scratch_url)
+        assert check.returncode == 0, check.stdout + check.stderr
+        assert "No new upgrade operations detected" in check.stdout + check.stderr
+    finally:
+        admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{UPGRADE_PATH_DB}" WITH (FORCE)'))
+        admin.dispose()
 
 
 def test_downgrade_and_upgrade_round_trip(migrated: str) -> None:

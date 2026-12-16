@@ -26,6 +26,7 @@ from app.errors import TaskTimeout
 class OfflineTask:
     id: str
     org_id: str
+    created_by: str
     task_type: str
     input_hash: str
     status: str = "queued"
@@ -42,13 +43,18 @@ class OfflineFlow:
     queue: list[str] = field(default_factory=list)
 
     # --- enqueue -----------------------------------------------------------
-    def enqueue(self, org_id: str, task_type: str, payload: Mapping[str, object]) -> tuple[OfflineTask, bool]:
+    def enqueue(
+        self, org_id: str, task_type: str, payload: Mapping[str, object], actor: str = "kim"
+    ) -> tuple[OfflineTask, bool]:
         digest = rules.input_hash(task_type, payload)
         active = next(
             (
                 task
                 for task in self.tasks.values()
-                if task.org_id == org_id and task.input_hash == digest and rules.is_active(task.status)
+                if task.org_id == org_id
+                and task.created_by == actor
+                and task.input_hash == digest
+                and rules.is_active(task.status)
             ),
             None,
         )
@@ -57,6 +63,7 @@ class OfflineFlow:
         task = OfflineTask(
             id=str(uuid.uuid4()),
             org_id=org_id,
+            created_by=actor,
             task_type=task_type,
             input_hash=digest,
         )

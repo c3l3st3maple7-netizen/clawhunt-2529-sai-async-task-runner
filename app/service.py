@@ -36,22 +36,36 @@ def record_event(
     actor: str,
     detail: str | None = None,
 ) -> None:
+    now = utcnow()
     session.add(
         SaiTaskEvent(
             org_id=task.org_id,
+            site_id=task.site_id,
             task_id=task.id,
             from_status=from_status,
             to_status=to_status,
             detail=detail,
             created_by=actor,
+            created_at=now,
+            updated_at=now,
         )
     )
 
 
-def find_active(session: Session, org_id: uuid.UUID, digest: str) -> SaiTask | None:
+def find_active(session: Session, org_id: uuid.UUID, actor: str, digest: str) -> SaiTask | None:
+    """The caller's own active task for this input.
+
+    The idempotency key includes the creator: a task that the caller may not
+    read (somebody else's run in the same organisation) must never be returned
+    as the answer to the caller's enqueue, because the following GET would be a
+    404 and the caller could never see his own result.  A caller who is allowed
+    to *view* the subject of a colleague's task still gets his own task; the
+    read scope is not a shortcut into another user's idempotency slot.
+    """
     return session.scalars(
         select(SaiTask).where(
             SaiTask.org_id == org_id,
+            SaiTask.created_by == actor,
             SaiTask.input_hash == digest,
             SaiTask.status.in_(ACTIVE_STATUSES),
             SaiTask.deleted_at.is_(None),
@@ -69,7 +83,7 @@ def enqueue(
     actor: str,
     site_id: uuid.UUID | None = None,
 ) -> tuple[SaiTask, bool]:
-    """Create a queued task unless an identical one is still active.
+    """Create a queued task unless an identical one of the caller is still active.
 
     Returns ``(task, created)``.  The caller commits and pushes to the queue, so
     a job never reaches Redis before its row is durable.
@@ -80,7 +94,7 @@ def enqueue(
         raise ApiError(413, "INPUT_TOO_LARGE", f"input exceeds {config.max_input_bytes()} bytes")
 
     digest = input_hash(task_type, payload)
-    existing = find_active(session, org_id, digest)
+    existing = find_active(session, org_id, actor, digest)
     if existing is not None:
         return existing, False
 
@@ -98,12 +112,12 @@ def enqueue(
     )
     try:
         # A savepoint keeps the outer transaction usable if a concurrent request
-        # inserted the same (org, input_hash) first.
+        # inserted the same (org, creator, input_hash) first.
         with session.begin_nested():
             session.add(task)
         record_event(session, task, None, "queued", actor=actor)
     except IntegrityError:
-        existing = find_active(session, org_id, digest)
+        existing = find_active(session, org_id, actor, digest)
         if existing is None:  # pragma: no cover - only if the row vanished mid-flight
             raise
         return existing, False

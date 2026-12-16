@@ -163,17 +163,30 @@ def test_cancel_only_while_queued_or_running(client: TestClient, session: Sessio
     assert client.post(f"/api/sai/tasks/{task_id}/cancel", headers=KIM).status_code == 409
 
 
+def test_another_user_in_the_same_org_gets_his_own_task(client: TestClient) -> None:
+    """Same org, same input, a different user: he must get a task he can read."""
+    mine = create(client, headers=KIM)["task_id"]
+    theirs = create(client, headers=PARK)
+    assert theirs["created"] is True, "deduplication is per creator, not per organisation"
+    assert theirs["task_id"] != mine
+
+    assert client.get(f"/api/sai/tasks/{theirs['task_id']}", headers=PARK).status_code == 200
+    assert client.get(f"/api/sai/tasks/{mine}", headers=PARK).status_code == 404
+    # The first user's idempotency is untouched by the second user's submission.
+    assert create(client, headers=KIM)["task_id"] == mine
+    assert create(client, headers=PARK)["task_id"] == theirs["task_id"]
+
+
 def test_task_list_only_shows_your_own(client: TestClient) -> None:
     mine = create(client)["task_id"]
-    # Same org + same input is idempotent across users, so park needs his own input.
-    theirs = create(
-        client,
-        body={**BODY, "input": {**PAYLOAD, "instruction": "park's own draft"}},
-        headers={"X-User-Id": "park", "X-Org-Id": str(ORG)},
-    )["task_id"]
+    # The same input from a colleague in the same org is his own task now.
+    theirs = create(client, headers={"X-User-Id": "park", "X-Org-Id": str(ORG)})["task_id"]
+    assert theirs != mine
     body = client.get("/api/sai/tasks", headers=KIM).json()
     ids = [item["id"] for item in body["items"]]
     assert mine in ids and theirs not in ids
+    park_ids = [item["id"] for item in client.get("/api/sai/tasks", headers=PARK).json()["items"]]
+    assert park_ids == [theirs]
 
 
 def test_unknown_task_id_is_404(client: TestClient) -> None:
